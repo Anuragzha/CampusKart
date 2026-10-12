@@ -144,6 +144,7 @@ backend/
 | `/my-listings`    | My List Screen     | ✅ Yes        |
 | `/inbox`          | Chat Inbox         | ✅ Yes        |
 | `/chat/:chatId`   | Chat Screen        | ✅ Yes        |
+| `/profile/:uid`   | User Profile       | ✅ Yes        |
 | `/profile`        | User Profile       | ✅ Yes        |
 
 ---

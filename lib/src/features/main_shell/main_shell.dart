@@ -125,10 +125,12 @@ class _MobileBottomNavBar extends StatelessWidget {
                 ),
               ),
 
+              // 4. My Ads
               // 4. My List
               _MobileNavItem(
                 icon: Icons.bookmark_outline_rounded,
                 selectedIcon: Icons.bookmark_rounded,
+                label: 'My Ads',
                 label: 'My List',
                 selected: currentIndex == 2,
                 onTap: () => _onTap(2),
@@ -291,6 +293,7 @@ class _DesktopTopNavBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
                 const SizedBox(width: 4),
                 _DesktopNavLink(
+                  label: 'My Ads',
                   label: 'My List',
                   icon: Icons.bookmark_outline_rounded,
                   selected: currentIndex == 2,
