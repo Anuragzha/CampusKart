@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:campus_kart/src/core/constants/app_colors.dart';
 import 'package:campus_kart/src/core/utils/responsive.dart';
+import 'package:campus_kart/src/features/auth/presentation/providers/auth_providers.dart';
 import 'package:campus_kart/src/features/listings/data/ai_service.dart';
 import 'package:campus_kart/src/features/listings/data/listing_model.dart';
 import 'package:campus_kart/src/features/listings/presentation/providers/listing_providers.dart';
+import 'package:campus_kart/src/features/listings/presentation/widgets/category_filter_bar.dart';
+import 'package:campus_kart/src/features/listings/presentation/widgets/listing_card.dart';
 
 class CreateListingScreen extends ConsumerStatefulWidget {
   const CreateListingScreen({super.key});
@@ -21,22 +24,27 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
   final _priceController = TextEditingController();
   final _descController = TextEditingController();
 
-  String? _selectedCategory;
-  String _selectedCondition = 'Good';
+  String? _selectedCategory = 'Electronics';
+  String _selectedCondition = 'Like New';
+  String _selectedMeetupSpot = 'Central Library';
   bool _negotiable = true;
   bool _isAiEnhancing = false;
+  bool _isSuggestingPrice = false;
+  bool _isPublishing = false;
 
-  static const List<String> _categories = [
-    'Electronics',
-    'Books',
-    'Clothes',
-    'Hostel Items',
-    'Furniture',
-    'Sports & Games',
-    'Others',
-  ];
+  AiPriceSuggestion? _priceSuggestion;
+  String? _moderationAlert;
+  List<String> _suggestedTags = [];
+  final List<String> _photoUrls = [];
 
   static const List<String> _conditions = ['New', 'Like New', 'Good', 'Fair'];
+  static const List<String> _samplePhotoPool = [
+    'https://images.unsplash.com/photo-1587145820266-a5951ee6f620?w=600&q=80',
+    'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&q=80',
+    'https://images.unsplash.com/photo-1553406830-ef2513450d76?w=600&q=80',
+    'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?w=600&q=80',
+    'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=600&q=80',
+  ];
 
   @override
   void dispose() {
@@ -46,15 +54,23 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
     super.dispose();
   }
 
+  void _addPhotoPlaceholder() {
+    if (_photoUrls.length >= 5) return;
+    setState(() {
+      _photoUrls.add(
+        _samplePhotoPool[_photoUrls.length % _samplePhotoPool.length],
+      );
+    });
+  }
+
   Future<void> _enhanceWithAi() async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Please enter an item title first (e.g. "MacBook Air" or "Physics Book")',
+            'Enter an item title first (e.g. Casio fx-991EX or B.S. Grewal)',
           ),
-          backgroundColor: AppColors.primary,
         ),
       );
       return;
@@ -65,7 +81,7 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
     final price = double.tryParse(_priceController.text) ?? 500.0;
     final result = await AiService.enhanceListing(
       title: title,
-      category: _selectedCategory ?? 'General',
+      category: _selectedCategory ?? 'Electronics',
       condition: _selectedCondition,
       price: price,
       notes: _descController.text.trim().isNotEmpty
@@ -77,65 +93,128 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
       setState(() {
         _titleController.text = result.enhancedTitle;
         _descController.text = result.generatedDescription;
+        _suggestedTags = result.suggestedTags;
         _isAiEnhancing = false;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: const [
-              Icon(Icons.auto_awesome, color: Colors.amber, size: 20),
-              SizedBox(width: 8),
-              Expanded(child: Text('✨ Listing enhanced with Groq AI!')),
-            ],
-          ),
-          backgroundColor: const Color(0xFF192238),
+        const SnackBar(
+          content: Text('Listing copy enhanced with CampusKart AI.'),
+          backgroundColor: Color(0xFF0F172A),
           behavior: SnackBarBehavior.floating,
         ),
       );
     }
   }
 
+  Future<void> _suggestPriceWithAi() async {
+    final title = _titleController.text.trim();
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter an item title first to estimate INR price.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSuggestingPrice = true);
+
+    final parsedInput = double.tryParse(_priceController.text.trim());
+    final suggestion = await AiService.suggestPrice(
+      itemTitle: title,
+      category: _selectedCategory ?? 'Electronics',
+      condition: _selectedCondition,
+      originalPriceInr: parsedInput,
+    );
+
+    if (mounted) {
+      setState(() {
+        _priceSuggestion = suggestion;
+        _isSuggestingPrice = false;
+      });
+    }
+  }
+
   Future<void> _submitListing() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    setState(() {
+      _isPublishing = true;
+      _moderationAlert = null;
+    });
+
     final title = _titleController.text.trim();
     final price = double.tryParse(_priceController.text.trim()) ?? 0.0;
-    final category = _selectedCategory ?? 'Others';
-    final desc = _descController.text.trim();
+    final category = _selectedCategory ?? 'Electronics';
+    final rawDesc = _descController.text.trim().isNotEmpty
+        ? _descController.text.trim()
+        : 'Available for inspection and pickup at $_selectedMeetupSpot.';
+
+    // Run safety & phone-stripping moderation check
+    final moderation = await AiService.moderateListing(
+      title: title,
+      description: rawDesc,
+      category: category,
+      price: price,
+    );
+
+    if (!moderation.isSafe) {
+      if (mounted) {
+        setState(() {
+          _isPublishing = false;
+          _moderationAlert = moderation.flags.isNotEmpty
+              ? moderation.flags.join(' • ')
+              : 'Listing violates BUEST campus marketplace guidelines.';
+        });
+      }
+      return;
+    }
+
+    final cleanDesc = moderation.sanitizedDescription.isNotEmpty
+        ? moderation.sanitizedDescription
+        : rawDesc;
+
+    final activeUid = ref.read(activeUserIdProvider);
+    final activeName =
+        ref.read(currentUserDisplayNameProvider) ?? 'Anurag Jha';
 
     final newListing = ListingModel(
       id: 'listing-${DateTime.now().millisecondsSinceEpoch}',
-      sellerId: 'current-user',
+      sellerId: activeUid,
       title: title,
-      description: desc.isNotEmpty
-          ? desc
-          : 'Item available for pickup at BUEST campus.',
+      description: cleanDesc,
       price: price,
       condition: ListingCondition.fromString(_selectedCondition),
       category: category,
-      photoUrls: [
-        'https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=600&q=80',
-      ],
+      photoUrls: _photoUrls.isNotEmpty
+          ? List<String>.from(_photoUrls)
+          : [_samplePhotoPool.first],
       status: ListingStatus.active,
-      location: 'BUEST Campus Hostel',
+      location: _selectedMeetupSpot,
       createdAt: DateTime.now(),
       isFeatured: false,
       isNegotiable: _negotiable,
-      sellerName: 'Anurag Jha',
+      sellerName: activeName,
       sellerHandle: '@anurag_buest',
-      specs: {'Category': category, 'Condition': _selectedCondition},
+      specs: {
+        'Category': category,
+        'Condition': _selectedCondition,
+        'Meetup Spot': _selectedMeetupSpot,
+      },
     );
 
     await ref.read(listingRepositoryProvider).createListing(newListing);
 
     if (mounted) {
+      setState(() => _isPublishing = false);
+      final strippedNote = moderation.flags.isNotEmpty
+          ? ' Contact details were masked for privacy.'
+          : '';
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            '🎉 Ad posted successfully! Visible to campus students.',
-          ),
-          backgroundColor: Color(0xFF10B981),
+        SnackBar(
+          content: Text('Listing published on CampusKart.$strippedNote'),
+          backgroundColor: const Color(0xFF059669),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -145,84 +224,162 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final categories = kCampusCategories
+        .where((c) => c.label != 'All')
+        .map((c) => c.label)
+        .toList();
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        shape: const Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
           onPressed: () => context.pop(),
         ),
-        centerTitle: true,
         title: const Text(
-          'Post an Ad',
+          'Create Listing',
           style: TextStyle(
             color: Color(0xFF0F172A),
             fontWeight: FontWeight.w800,
-            fontSize: 18,
+            fontSize: 17,
           ),
         ),
       ),
       body: ResponsiveContainer(
-        maxWidth: 680,
+        maxWidth: 700,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         child: Form(
           key: _formKey,
           child: ListView(
             physics: const BouncingScrollPhysics(),
             children: [
-              // ── Photo Upload Area ─────────────────────────────────────
-              Container(
-                height: 140,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: const Color(0xFFCBD5E1),
-                    width: 1.5,
+              if (_moderationAlert != null) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFECACA)),
                   ),
-                ),
-                child: InkWell(
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Image picker opened')),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(16),
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        Icon(
-                          Icons.add_photo_alternate_outlined,
-                          color: AppColors.primary,
-                          size: 36,
-                        ),
-                        SizedBox(height: 8),
-                        Text(
-                          'Upload Item Photos',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                            color: Color(0xFF1E293B),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.gpp_bad_outlined,
+                        color: Color(0xFFDC2626),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _moderationAlert!,
+                          style: const TextStyle(
+                            color: Color(0xFFB91C1C),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Tap to add up to 5 clear photos',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              // ── Multi-Photo Preview Placeholder ───────────────────────
+              const _FieldLabel('Item Photos (Up to 5)'),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 104,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: (_photoUrls.length < 5 ? _photoUrls.length + 1 : 5),
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(width: 10),
+                  itemBuilder: (context, index) {
+                    if (index == _photoUrls.length && _photoUrls.length < 5) {
+                      return InkWell(
+                        onTap: _addPhotoPlaceholder,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 104,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFCBD5E1),
+                            ),
+                          ),
+                          child: const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.add_photo_alternate_outlined,
+                                color: AppColors.primary,
+                                size: 26,
+                              ),
+                              SizedBox(height: 6),
+                              Text(
+                                'Add Photo',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF334155),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+
+                    final url = _photoUrls[index];
+                    return Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            width: 104,
+                            height: 104,
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Image.network(url, fit: BoxFit.cover),
+                          ),
+                        ),
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: GestureDetector(
+                            onTap: () =>
+                                setState(() => _photoUrls.removeAt(index)),
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF0F172A),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.close_rounded,
+                                size: 13,
+                                color: Colors.white,
+                              ),
+                            ),
                           ),
                         ),
                       ],
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
 
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
 
               // ── Title Field ───────────────────────────────────────────
               const _FieldLabel('Item Title'),
@@ -230,92 +387,188 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
               TextFormField(
                 controller: _titleController,
                 decoration: _inputDecoration(
-                  'e.g. Razer Mouse, MacBook Air, Physics Book',
+                  'e.g. Casio fx-991EX Calculator, B.S. Grewal, Hero Cycle',
                 ),
-                validator: (v) => (v == null || v.trim().isEmpty)
-                    ? 'Title is required'
+                validator: (v) => (v == null || v.trim().length < 3)
+                    ? 'Enter at least 3 characters'
                     : null,
               ),
 
               const SizedBox(height: 16),
 
-              // ── AI Generator Banner ───────────────────────────────────
+              // ── AI Assist Panel ───────────────────────────────────────
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF192238), Color(0xFF283452)],
-                  ),
+                  color: const Color(0xFF0F172A),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.auto_awesome,
-                        color: Colors.amber,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Text(
-                            'Groq AI Assistant',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E293B),
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                          Text(
-                            'Generate attractive student-targeted description',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11,
-                            ),
+                          child: const Icon(
+                            Icons.auto_awesome_outlined,
+                            color: Color(0xFF60A5FA),
+                            size: 18,
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _isAiEnhancing
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : ElevatedButton(
-                            onPressed: _enhanceWithAi,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'CampusKart AI Assist',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
                               ),
+                              Text(
+                                'Enhance copy, estimate INR price, and check campus policy',
+                                style: TextStyle(
+                                  color: Color(0xFF94A3B8),
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _isAiEnhancing ? null : _enhanceWithAi,
+                            icon: _isAiEnhancing
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.edit_note_rounded,
+                                    size: 16,
+                                    color: Colors.white,
+                                  ),
+                            label: const Text(
+                              'Enhance Copy',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: Color(0xFF334155)),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                             ),
-                            child: const Text(
-                              'Generate',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: _isSuggestingPrice
+                                ? null
+                                : _suggestPriceWithAi,
+                            icon: _isSuggestingPrice
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.currency_rupee_rounded,
+                                    size: 15,
+                                  ),
+                            label: const Text(
+                              'Suggest Price',
                               style: TextStyle(
                                 fontSize: 12,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
                               ),
                             ),
                           ),
+                        ),
+                      ],
+                    ),
+                    if (_priceSuggestion != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E293B),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Suggested: ${formatInr(_priceSuggestion!.recommendedInr)} (Range ${formatInr(_priceSuggestion!.minInr)} - ${formatInr(_priceSuggestion!.maxInr)})',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _priceSuggestion!.rationale,
+                                    style: const TextStyle(
+                                      color: Color(0xFF94A3B8),
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            TextButton(
+                              onPressed: () {
+                                _priceController.text = _priceSuggestion!
+                                    .recommendedInr
+                                    .toStringAsFixed(0);
+                              },
+                              child: const Text(
+                                'Apply',
+                                style: TextStyle(
+                                  color: Color(0xFF60A5FA),
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -329,16 +582,45 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                 controller: _descController,
                 maxLines: 4,
                 decoration: _inputDecoration(
-                  'Condition, specs, purchase date, reason for selling...',
+                  'Condition, accessories, usage duration. Phone numbers are masked automatically.',
                 ),
               ),
+
+              if (_suggestedTags.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: _suggestedTags
+                      .map(
+                        (tag) => Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySurface,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '#$tag',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
 
               const SizedBox(height: 16),
 
               // ── Category & Condition Row ──────────────────────────────
               Row(
                 children: [
-                  // Category
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -347,13 +629,15 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                         const SizedBox(height: 6),
                         DropdownButtonFormField<String>(
                           initialValue: _selectedCategory,
+                          isExpanded: true,
                           decoration: _inputDecoration('Select'),
-                          items: _categories
+                          items: categories
                               .map(
                                 (c) => DropdownMenuItem(
                                   value: c,
                                   child: Text(
                                     c,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 13),
                                   ),
                                 ),
@@ -368,7 +652,6 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  // Condition
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -377,6 +660,7 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                         const SizedBox(height: 6),
                         DropdownButtonFormField<String>(
                           initialValue: _selectedCondition,
+                          isExpanded: true,
                           decoration: _inputDecoration('Condition'),
                           items: _conditions
                               .map(
@@ -389,8 +673,9 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                                 ),
                               )
                               .toList(),
-                          onChanged: (v) =>
-                              setState(() => _selectedCondition = v ?? 'Good'),
+                          onChanged: (v) => setState(
+                            () => _selectedCondition = v ?? 'Like New',
+                          ),
                         ),
                       ],
                     ),
@@ -400,8 +685,33 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
 
               const SizedBox(height: 16),
 
-              // ── Price + Negotiable Row ────────────────────────────────
-              const _FieldLabel('Price (\$)'),
+              // ── Meetup Spot Dropdown ──────────────────────────────────
+              const _FieldLabel('Preferred Campus Meetup Spot'),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedMeetupSpot,
+                isExpanded: true,
+                decoration: _inputDecoration('Choose campus meetup spot'),
+                items: AiService.defaultMeetupSpots
+                    .map(
+                      (s) => DropdownMenuItem(
+                        value: s.name,
+                        child: Text(
+                          '${s.name} (${s.timing})',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _selectedMeetupSpot = v);
+                },
+              ),
+
+              const SizedBox(height: 16),
+
+              // ── Price (INR) + Negotiable Row ──────────────────────────
+              const _FieldLabel('Asking Price (INR ₹)'),
               const SizedBox(height: 6),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -409,40 +719,43 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                   Expanded(
                     child: TextFormField(
                       controller: _priceController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: _inputDecoration('e.g. 50.00'),
-                      validator: (v) =>
-                          (v == null || v.isEmpty) ? 'Price is required' : null,
+                      keyboardType: TextInputType.number,
+                      decoration: _inputDecoration('e.g. 950'),
+                      validator: (v) {
+                        final parsed = double.tryParse(v?.trim() ?? '');
+                        if (parsed == null || parsed <= 0) {
+                          return 'Enter a valid price in INR';
+                        }
+                        return null;
+                      },
                     ),
                   ),
                   const SizedBox(width: 12),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
+                      horizontal: 12,
+                      vertical: 4,
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
-                    child: Column(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Text(
                           'Negotiable',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: Color(0xFF1E293B),
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                        const SizedBox(width: 4),
                         Switch(
                           value: _negotiable,
                           activeThumbColor: AppColors.primary,
-                          activeTrackColor: AppColors.primarySurface,
                           onChanged: (v) => setState(() => _negotiable = v),
                         ),
                       ],
@@ -451,26 +764,37 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                 ],
               ),
 
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
 
-              // ── Submit Button ─────────────────────────────────────────
               SizedBox(
-                height: 52,
+                height: 50,
                 child: FilledButton(
-                  onPressed: _submitListing,
+                  onPressed: _isPublishing ? null : _submitListing,
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.navy,
+                    backgroundColor: const Color(0xFF0F172A),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text(
-                    'Post Ad Now',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                  ),
+                  child: _isPublishing
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Publish Listing',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
             ],
           ),
         ),
@@ -484,17 +808,17 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
       hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
       filled: true,
       fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
       ),
     );
@@ -502,8 +826,8 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
 }
 
 class _FieldLabel extends StatelessWidget {
-  final String text;
   const _FieldLabel(this.text);
+  final String text;
 
   @override
   Widget build(BuildContext context) {
@@ -511,7 +835,7 @@ class _FieldLabel extends StatelessWidget {
       text,
       style: const TextStyle(
         fontWeight: FontWeight.w700,
-        fontSize: 13,
+        fontSize: 12.5,
         color: Color(0xFF1E293B),
       ),
     );

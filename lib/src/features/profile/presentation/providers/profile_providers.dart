@@ -5,9 +5,11 @@ import 'package:campus_kart/src/features/profile/data/user_repository.dart';
 
 // ── Repository provider ───────────────────────────────────────────────────
 
-/// Provides the [UserRepository] singleton (Firestore-backed).
+final _sharedMockUserRepo = MockUserRepository();
+
+/// Provides the active [UserRepository] singleton.
 final userRepositoryProvider = Provider<UserRepository>((ref) {
-  return FirestoreUserRepository();
+  return _sharedMockUserRepo;
 });
 
 // ── Profile stream providers ──────────────────────────────────────────────
@@ -19,14 +21,11 @@ final userProfileStreamProvider = StreamProvider.autoDispose
       return repo.streamUser(uid);
     });
 
-/// Streams the current signed-in user's own profile.
-/// Returns null stream when not signed in.
+/// Streams the current active user's own profile.
 final currentUserProfileProvider = StreamProvider.autoDispose<UserModel?>((
   ref,
 ) {
-  final uid = ref.watch(currentUserIdProvider);
-  if (uid == null) return const Stream.empty();
-
+  final uid = ref.watch(activeUserIdProvider);
   final repo = ref.watch(userRepositoryProvider);
   return repo.streamUser(uid);
 });

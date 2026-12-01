@@ -15,15 +15,19 @@ enum ListingCondition {
       case ListingCondition.likeNew:
         return 'Like New';
       case ListingCondition.good:
-        return 'Used';
+        return 'Good';
       case ListingCondition.fair:
         return 'Fair';
     }
   }
 
   static ListingCondition fromString(String value) {
+    final normalized = value.trim().toLowerCase();
     return ListingCondition.values.firstWhere(
-      (e) => e.name == value || e.label.toLowerCase() == value.toLowerCase(),
+      (e) =>
+          e.name.toLowerCase() == normalized ||
+          e.label.toLowerCase() == normalized ||
+          (normalized == 'used' && e == ListingCondition.good),
       orElse: () => ListingCondition.good,
     );
   }
@@ -31,11 +35,24 @@ enum ListingCondition {
 
 enum ListingStatus {
   active,
+  reserved,
   sold;
 
+  String get label {
+    switch (this) {
+      case ListingStatus.active:
+        return 'Active';
+      case ListingStatus.reserved:
+        return 'Reserved';
+      case ListingStatus.sold:
+        return 'Sold';
+    }
+  }
+
   static ListingStatus fromString(String value) {
+    final normalized = value.trim().toLowerCase();
     return ListingStatus.values.firstWhere(
-      (e) => e.name == value,
+      (e) => e.name.toLowerCase() == normalized || e.label.toLowerCase() == normalized,
       orElse: () => ListingStatus.active,
     );
   }
