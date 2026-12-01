@@ -42,8 +42,18 @@ void main() {
     );
     expect(find.text('₹950'), findsOneWidget);
 
-    // 3. Open Listing Detail for a listing with no pre-seeded chat
-    await tester.tap(find.text('Wipro Garnet Rechargeable LED Study Lamp + Spike Guard'));
+    // 3. Scroll down to find a listing with no pre-seeded chat and open Listing Detail
+    final studyLampFinder = find.text(
+      'Wipro Garnet Rechargeable LED Study Lamp + Spike Guard',
+    );
+    await tester.scrollUntilVisible(
+      studyLampFinder,
+      250.0,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(studyLampFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(studyLampFinder);
     await tester.pumpAndSettle();
 
     expect(find.text('Message Seller'), findsOneWidget);

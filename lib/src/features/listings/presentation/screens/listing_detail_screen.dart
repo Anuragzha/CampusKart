@@ -822,12 +822,16 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                         children: [
                           Row(
                             children: [
-                              Text(
-                                item.sellerName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                  color: Color(0xFF0F172A),
+                              Flexible(
+                                child: Text(
+                                  item.sellerName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                    color: Color(0xFF0F172A),
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 6),
@@ -837,6 +841,8 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                           const SizedBox(height: 2),
                           Text(
                             '${item.sellerHandle} • Meetup at ${item.location}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.textSecondary,
