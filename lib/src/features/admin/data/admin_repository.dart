@@ -1,0 +1,1071 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import 'package:campus_kart/src/features/admin/data/admin_models.dart';
+import 'package:campus_kart/src/features/listings/data/ai_service.dart';
+import 'package:campus_kart/src/features/listings/data/listing_model.dart';
+import 'package:campus_kart/src/features/profile/data/user_model.dart';
+
+/// Repository powering the CampusKart Admin Console.
+/// Integrates with FastAPI AI & Admin endpoints with resilient local fallbacks.
+class AdminRepository {
+  AdminRepository({http.Client? httpClient, String? adminApiKey})
+    : _httpClient = httpClient ?? http.Client(),
+      _adminApiKey = adminApiKey ?? 'buest-admin-dev-key' {
+    _seedInitialData();
+  }
+
+  final http.Client _httpClient;
+  final String _adminApiKey;
+
+  final List<ModerationItem> _moderationQueue = [];
+  final List<AuditLogEntry> _auditLogs = [];
+  final List<StudentAccount> _students = [];
+  final List<CampusReport> _reports = [];
+  final List<MeetupSpot> _meetupSpots = [];
+  final List<AdminActivityItem> _recentActivity = [];
+
+  int _baseActiveListingsCount = 46;
+  final int _completedDealsCount = 128;
+  final double _completedVolumeInr = 284650.0;
+
+  Map<String, String> get _adminHeaders => {
+    'Content-Type': 'application/json',
+    'X-Admin-Key': _adminApiKey,
+  };
+
+  // ── Seed realistic BUEST campus data (INR, zero emojis) ──────────────────
+
+  void _seedInitialData() {
+    final now = DateTime.now();
+
+    _moderationQueue.addAll([
+      ModerationItem(
+        listing: ListingModel(
+          id: 'mod-101',
+          sellerId: 'stu-23ucs102',
+          title: 'Casio fx-991EX Classwiz Scientific Calculator',
+          description:
+              'Used for 2 semesters in BTech CSE. All solar and matrix functions work properly. Call me at 9876543210 near Hostel B gate.',
+          price: 850.0,
+          condition: ListingCondition.likeNew,
+          category: 'Electronics',
+          photoUrls: const [],
+          status: ListingStatus.active,
+          location: 'Block B Hostel Gate',
+          createdAt: now.subtract(const Duration(minutes: 28)),
+          isNegotiable: true,
+          sellerName: 'Aarav Sharma',
+          sellerHandle: '@aarav_23ucs',
+          specs: const {
+            'Brand': 'Casio',
+            'Model': 'fx-991EX',
+            'Usage': '2 Semesters',
+          },
+        ),
+        sellerRollNo: '23UCS102',
+        status: ModerationStatus.flagged,
+        flagReason: 'Embedded phone number detected in description',
+        risk: AiRiskAssessment(
+          isSafe: false,
+          riskLevel: RiskLevel.medium,
+          flags: const ['phone_number_detected', 'off_platform_contact'],
+          sanitizedDescription:
+              'Used for 2 semesters in BTech CSE. All solar and matrix functions work properly. Contact via in-app chat near Hostel B gate.',
+          checkedAt: now.subtract(const Duration(minutes: 25)),
+          fromBackend: false,
+        ),
+        submittedAt: now.subtract(const Duration(minutes: 28)),
+      ),
+      ModerationItem(
+        listing: ListingModel(
+          id: 'mod-102',
+          sellerId: 'stu-22ume041',
+          title: 'Electric Induction Cooktop & Kettle Combo (Hostel Room)',
+          description:
+              'High wattage induction stove with free extension cord. Selling urgently before moving out, DM on WhatsApp 9812300112 for quick deal.',
+          price: 1650.0,
+          condition: ListingCondition.good,
+          category: 'Hostel Essentials',
+          photoUrls: const [],
+          status: ListingStatus.active,
+          location: 'Block A Hostel Gate',
+          createdAt: now.subtract(const Duration(hours: 1, minutes: 10)),
+          isNegotiable: false,
+          sellerName: 'Rohan Thakur',
+          sellerHandle: '@rohan_me',
+          specs: const {
+            'Power': '2000W',
+            'Safety Notice': 'Check hostel appliance rules',
+          },
+        ),
+        sellerRollNo: '22UME041',
+        status: ModerationStatus.flagged,
+        flagReason: 'High-wattage hostel appliance policy & WhatsApp number',
+        risk: AiRiskAssessment(
+          isSafe: false,
+          riskLevel: RiskLevel.high,
+          flags: const [
+            'prohibited_hostel_appliance_review',
+            'phone_number_detected',
+            'external_messaging_redirect',
+          ],
+          sanitizedDescription:
+              'High wattage induction stove with free extension cord. Selling urgently before moving out, message via CampusKart chat for quick deal.',
+          checkedAt: now.subtract(const Duration(hours: 1)),
+          fromBackend: false,
+        ),
+        submittedAt: now.subtract(const Duration(hours: 1, minutes: 10)),
+      ),
+      ModerationItem(
+        listing: ListingModel(
+          id: 'mod-103',
+          sellerId: 'stu-24ucs019',
+          title: 'Data Structures & Algorithms in C++ (Narasimha Karumanchi)',
+          description:
+              'Clean paperback edition with zero torn pages. Helpful for 3rd semester CSE placements and lab exams.',
+          price: 380.0,
+          condition: ListingCondition.likeNew,
+          category: 'Books',
+          photoUrls: const [],
+          status: ListingStatus.active,
+          location: 'Central Library',
+          createdAt: now.subtract(const Duration(hours: 2)),
+          isNegotiable: true,
+          sellerName: 'Priya Verma',
+          sellerHandle: '@priya_cse',
+          specs: const {'Subject': 'DSA / C++', 'Edition': '5th Edition'},
+        ),
+        sellerRollNo: '24UCS019',
+        status: ModerationStatus.pending,
+        flagReason: 'New submission awaiting first-time seller check',
+        risk: AiRiskAssessment(
+          isSafe: true,
+          riskLevel: RiskLevel.low,
+          flags: const [],
+          sanitizedDescription:
+              'Clean paperback edition with zero torn pages. Helpful for 3rd semester CSE placements and lab exams.',
+          checkedAt: now.subtract(const Duration(hours: 2)),
+          fromBackend: false,
+        ),
+        submittedAt: now.subtract(const Duration(hours: 2)),
+      ),
+      ModerationItem(
+        listing: ListingModel(
+          id: 'mod-104',
+          sellerId: 'stu-21uec088',
+          title: 'Hero Sprint 26T Geared Campus Cycle + U-Lock',
+          description:
+              'Shimano 21-speed gears recently serviced at Baddi market. Includes steel U-lock and front mudguard.',
+          price: 5200.0,
+          condition: ListingCondition.good,
+          category: 'Cycles & Transport',
+          photoUrls: const [],
+          status: ListingStatus.active,
+          location: 'Admin Block Courtyard',
+          createdAt: now.subtract(const Duration(hours: 4)),
+          isNegotiable: true,
+          sellerName: 'Kabir Mehta',
+          sellerHandle: '@kabir_ece',
+          specs: const {
+            'Frame': '18 inch Steel',
+            'Gears': '21-Speed Shimano',
+            'Accessories': 'U-Lock Included',
+          },
+        ),
+        sellerRollNo: '21UEC088',
+        status: ModerationStatus.pending,
+        flagReason: 'High-value listing (> INR 5,000) verification',
+        risk: AiRiskAssessment(
+          isSafe: true,
+          riskLevel: RiskLevel.low,
+          flags: const ['high_value_item'],
+          sanitizedDescription:
+              'Shimano 21-speed gears recently serviced at Baddi market. Includes steel U-lock and front mudguard.',
+          checkedAt: now.subtract(const Duration(hours: 4)),
+          fromBackend: false,
+        ),
+        submittedAt: now.subtract(const Duration(hours: 4)),
+      ),
+      ModerationItem(
+        listing: ListingModel(
+          id: 'mod-105',
+          sellerId: 'stu-23upharm14',
+          title: 'White Cotton Lab Coat (Size M) + Safety Goggles',
+          description:
+              'Freshly washed BUEST Pharmacy lab apron with front pocket and clear protective goggles.',
+          price: 290.0,
+          condition: ListingCondition.likeNew,
+          category: 'Lab Gear',
+          photoUrls: const [],
+          status: ListingStatus.active,
+          location: 'Cafeteria Block',
+          createdAt: now.subtract(const Duration(days: 1)),
+          isNegotiable: false,
+          sellerName: 'Neha Chauhan',
+          sellerHandle: '@neha_pharm',
+          specs: const {'Size': 'Medium', 'Fabric': '100% Cotton'},
+        ),
+        sellerRollNo: '23UPHARM14',
+        status: ModerationStatus.approved,
+        flagReason: 'Verified compliant listing',
+        risk: AiRiskAssessment(
+          isSafe: true,
+          riskLevel: RiskLevel.low,
+          flags: const [],
+          sanitizedDescription:
+              'Freshly washed BUEST Pharmacy lab apron with front pocket and clear protective goggles.',
+          checkedAt: now.subtract(const Duration(hours: 20)),
+          fromBackend: false,
+        ),
+        submittedAt: now.subtract(const Duration(days: 1)),
+        moderatorNote: 'Approved for marketplace feed.',
+      ),
+    ]);
+
+    _auditLogs.addAll([
+      AuditLogEntry(
+        id: 'aud-1',
+        listingId: 'mod-105',
+        listingTitle: 'White Cotton Lab Coat (Size M) + Safety Goggles',
+        action: 'approved',
+        moderatorName: 'Dr. Vikram Rana',
+        note: 'Clean description, campus-safe item, fair student pricing.',
+        timestamp: now.subtract(const Duration(hours: 20)),
+      ),
+      AuditLogEntry(
+        id: 'aud-2',
+        listingId: 'mod-099',
+        listingTitle: 'PDF Test Bank & Solved End-Sem Papers Bundle',
+        action: 'removed',
+        moderatorName: 'Ananya Kaushal',
+        note: 'Academic integrity policy violation (paid exam material).',
+        timestamp: now.subtract(const Duration(days: 1, hours: 3)),
+      ),
+    ]);
+
+    _students.addAll([
+      StudentAccount(
+        user: UserModel(
+          uid: 'stu-23ucs102',
+          displayName: 'Aarav Sharma',
+          email: 'aarav.23ucs102@baddiuniv.ac.in',
+          photoUrl: '',
+          campusLocation: 'Block B Hostel',
+          listingsCount: 4,
+          joinedAt: now.subtract(const Duration(days: 140)),
+        ),
+        rollNumber: '23UCS102',
+        department: 'B.Tech CSE',
+        hostel: 'Boys Hostel B',
+        semester: '5th Sem',
+        isVerified: true,
+        isSuspended: false,
+        completedDeals: 7,
+        totalVolumeInr: 14800,
+        openReportsCount: 0,
+      ),
+      StudentAccount(
+        user: UserModel(
+          uid: 'stu-24ucs019',
+          displayName: 'Priya Verma',
+          email: 'priya.24ucs019@baddiuniv.ac.in',
+          photoUrl: '',
+          campusLocation: 'Girls Hostel 1',
+          listingsCount: 2,
+          joinedAt: now.subtract(const Duration(days: 22)),
+        ),
+        rollNumber: '24UCS019',
+        department: 'B.Tech CSE',
+        hostel: 'Girls Hostel 1',
+        semester: '3rd Sem',
+        isVerified: false,
+        isSuspended: false,
+        completedDeals: 1,
+        totalVolumeInr: 450,
+        openReportsCount: 0,
+      ),
+      StudentAccount(
+        user: UserModel(
+          uid: 'stu-22ume041',
+          displayName: 'Rohan Thakur',
+          email: 'rohan.22ume041@baddiuniv.ac.in',
+          photoUrl: '',
+          campusLocation: 'Block A Hostel',
+          listingsCount: 5,
+          joinedAt: now.subtract(const Duration(days: 240)),
+        ),
+        rollNumber: '22UME041',
+        department: 'B.Tech Mechanical',
+        hostel: 'Boys Hostel A',
+        semester: '7th Sem',
+        isVerified: true,
+        isSuspended: false,
+        completedDeals: 9,
+        totalVolumeInr: 22300,
+        openReportsCount: 1,
+      ),
+      StudentAccount(
+        user: UserModel(
+          uid: 'stu-21uec088',
+          displayName: 'Kabir Mehta',
+          email: 'kabir.21uec088@baddiuniv.ac.in',
+          photoUrl: '',
+          campusLocation: 'Day Scholar (Pinjore)',
+          listingsCount: 3,
+          joinedAt: now.subtract(const Duration(days: 310)),
+        ),
+        rollNumber: '21UEC088',
+        department: 'B.Tech ECE',
+        hostel: 'Day Scholar',
+        semester: '8th Sem',
+        isVerified: true,
+        isSuspended: false,
+        completedDeals: 11,
+        totalVolumeInr: 31400,
+        openReportsCount: 0,
+      ),
+      StudentAccount(
+        user: UserModel(
+          uid: 'stu-23upharm14',
+          displayName: 'Neha Chauhan',
+          email: 'neha.23upharm14@baddiuniv.ac.in',
+          photoUrl: '',
+          campusLocation: 'Girls Hostel 2',
+          listingsCount: 3,
+          joinedAt: now.subtract(const Duration(days: 95)),
+        ),
+        rollNumber: '23UPHARM14',
+        department: 'B.Pharmacy',
+        hostel: 'Girls Hostel 2',
+        semester: '5th Sem',
+        isVerified: true,
+        isSuspended: false,
+        completedDeals: 5,
+        totalVolumeInr: 3950,
+        openReportsCount: 0,
+      ),
+      StudentAccount(
+        user: UserModel(
+          uid: 'stu-24mba007',
+          displayName: 'Devansh Kapoor',
+          email: 'devansh.24mba007@baddiuniv.ac.in',
+          photoUrl: '',
+          campusLocation: 'Block A Hostel',
+          listingsCount: 1,
+          joinedAt: now.subtract(const Duration(days: 12)),
+        ),
+        rollNumber: '24MBA007',
+        department: 'MBA',
+        hostel: 'Boys Hostel A',
+        semester: '1st Sem',
+        isVerified: false,
+        isSuspended: false,
+        completedDeals: 0,
+        totalVolumeInr: 0,
+        openReportsCount: 1,
+      ),
+      StudentAccount(
+        user: UserModel(
+          uid: 'stu-22ucs199',
+          displayName: 'Siddharth Negi',
+          email: 'siddharth.22ucs199@baddiuniv.ac.in',
+          photoUrl: '',
+          campusLocation: 'Block B Hostel',
+          listingsCount: 6,
+          joinedAt: now.subtract(const Duration(days: 190)),
+        ),
+        rollNumber: '22UCS199',
+        department: 'B.Tech CSE',
+        hostel: 'Boys Hostel B',
+        semester: '6th Sem',
+        isVerified: true,
+        isSuspended: true,
+        completedDeals: 4,
+        totalVolumeInr: 7200,
+        openReportsCount: 2,
+      ),
+    ]);
+
+    _reports.addAll([
+      CampusReport(
+        id: 'rep-401',
+        category: 'Contact Leak',
+        severity: ReportSeverity.high,
+        status: ReportStatus.open,
+        reporterName: 'Priya Verma',
+        reporterRollNo: '24UCS019',
+        reportedUserName: 'Siddharth Negi',
+        reportedUserRollNo: '22UCS199',
+        listingId: 'mod-210',
+        listingTitle: 'Lenovo IdeaPad Gaming 3 Charger 135W',
+        chatThreadId: 'chat-77',
+        description:
+            'Seller insisted on taking payment over external UPI link and sharing personal WhatsApp number before meetup.',
+        evidenceSnippet:
+            'Seller: "Pay 500 token on UPI first to hold it, ping me on 98110xxxxx"',
+        createdAt: now.subtract(const Duration(minutes: 45)),
+      ),
+      CampusReport(
+        id: 'rep-402',
+        category: 'No-Show Dispute',
+        severity: ReportSeverity.medium,
+        status: ReportStatus.investigating,
+        reporterName: 'Kabir Mehta',
+        reporterRollNo: '21UEC088',
+        reportedUserName: 'Devansh Kapoor',
+        reportedUserRollNo: '24MBA007',
+        listingId: 'mod-104',
+        listingTitle: 'Hero Sprint 26T Geared Campus Cycle + U-Lock',
+        chatThreadId: 'chat-84',
+        description:
+            'Buyer confirmed Central Library meetup at 4:00 PM twice and did not arrive or respond for 40 minutes.',
+        evidenceSnippet:
+            'Buyer: "Coming in 10 mins at Library Porch" (last seen 4:05 PM)',
+        createdAt: now.subtract(const Duration(hours: 3)),
+      ),
+      CampusReport(
+        id: 'rep-403',
+        category: 'Spam / Duplicate',
+        severity: ReportSeverity.low,
+        status: ReportStatus.open,
+        reporterName: 'Neha Chauhan',
+        reporterRollNo: '23UPHARM14',
+        reportedUserName: 'Rohan Thakur',
+        reportedUserRollNo: '22UME041',
+        listingId: 'mod-102',
+        listingTitle: 'Electric Induction Cooktop & Kettle Combo',
+        chatThreadId: 'chat-91',
+        description:
+            'Listing posted three times across Electronics and Hostel Essentials categories.',
+        evidenceSnippet: 'Duplicate listing IDs flagged: mod-102, mod-102b',
+        createdAt: now.subtract(const Duration(hours: 6)),
+      ),
+      CampusReport(
+        id: 'rep-404',
+        category: 'Condition Mismatch',
+        severity: ReportSeverity.medium,
+        status: ReportStatus.resolved,
+        reporterName: 'Aarav Sharma',
+        reporterRollNo: '23UCS102',
+        reportedUserName: 'Rohan Thakur',
+        reportedUserRollNo: '22UME041',
+        listingId: 'mod-088',
+        listingTitle: 'Mini Drafter & Engineering Drawing Sheet Holder',
+        chatThreadId: 'chat-52',
+        description:
+            'Drafter scale screw was loose on inspection at Cafeteria Block; seller agreed to INR 120 price reduction.',
+        evidenceSnippet: 'Mutually settled at Cafeteria Block for INR 330.',
+        createdAt: now.subtract(const Duration(days: 2)),
+        resolutionNote: 'Resolved amicably on campus; INR 330 final deal.',
+      ),
+    ]);
+
+    _meetupSpots.addAll([
+      const MeetupSpot(
+        id: 'spot-library',
+        name: 'Central Library Porch',
+        zone: 'Academic Core • Ground Floor',
+        timings: '08:30 AM - 07:30 PM',
+        safetyNotes:
+            'Primary book & calculator exchange point. Security desk and CCTV directly cover entrance steps.',
+        isActive: true,
+        isCctvCovered: true,
+        dealsCompleted: 48,
+      ),
+      const MeetupSpot(
+        id: 'spot-cafeteria',
+        name: 'Cafeteria Block Courtyard',
+        zone: 'Student Plaza • Near Nescafe Kiosk',
+        timings: '09:00 AM - 06:30 PM',
+        safetyNotes:
+            'High footfall daytime zone ideal for laptop, tablet, and electronics power-on testing.',
+        isActive: true,
+        isCctvCovered: true,
+        dealsCompleted: 36,
+      ),
+      const MeetupSpot(
+        id: 'spot-hostel-a',
+        name: 'Block A Hostel Gate',
+        zone: 'Boys Hostel Zone • Guard Post',
+        timings: '07:00 AM - 09:00 PM',
+        safetyNotes:
+            'Recommended for hostel furniture, kettles, and evening pickups within guard post visibility.',
+        isActive: true,
+        isCctvCovered: true,
+        dealsCompleted: 19,
+      ),
+      const MeetupSpot(
+        id: 'spot-hostel-b',
+        name: 'Block B Hostel Gate',
+        zone: 'Tech Hostel Zone • Warden Desk',
+        timings: '07:00 AM - 09:00 PM',
+        safetyNotes:
+            'Verified exchange point for Block B residents. Do not invite buyers inside hostel rooms.',
+        isActive: true,
+        isCctvCovered: true,
+        dealsCompleted: 15,
+      ),
+      const MeetupSpot(
+        id: 'spot-admin',
+        name: 'Admin Block Courtyard',
+        zone: 'Main Campus Entrance • Fountain Area',
+        timings: '09:00 AM - 05:30 PM',
+        safetyNotes:
+            'Best for bicycles and bulky gear inspections with open daylight space and main gate security.',
+        isActive: true,
+        isCctvCovered: true,
+        dealsCompleted: 10,
+      ),
+      const MeetupSpot(
+        id: 'spot-cse',
+        name: 'CSE Block Atrium',
+        zone: 'Engineering Wing • Ground Lobby',
+        timings: '09:00 AM - 05:00 PM',
+        safetyNotes:
+            'Quiet indoor lobby with power outlets for testing laptops, monitors, and lab kits.',
+        isActive: true,
+        isCctvCovered: true,
+        dealsCompleted: 22,
+      ),
+    ]);
+
+    _recentActivity.addAll([
+      AdminActivityItem(
+        id: 'act-1',
+        title: 'AI flagged Casio fx-991EX listing',
+        subtitle: 'Phone number detected in description (23UCS102)',
+        category: ActivityCategory.moderation,
+        timestamp: now.subtract(const Duration(minutes: 25)),
+      ),
+      AdminActivityItem(
+        id: 'act-2',
+        title: 'High-severity chat report opened',
+        subtitle: 'Off-platform UPI token request reported by 24UCS019',
+        category: ActivityCategory.report,
+        timestamp: now.subtract(const Duration(minutes: 45)),
+      ),
+      AdminActivityItem(
+        id: 'act-3',
+        title: 'Completed deal at Central Library Porch',
+        subtitle: 'Engineering Mechanics Textbook settled for INR 420',
+        category: ActivityCategory.deal,
+        timestamp: now.subtract(const Duration(hours: 2)),
+      ),
+      AdminActivityItem(
+        id: 'act-4',
+        title: 'Student ID awaiting verification',
+        subtitle: 'Priya Verma (24UCS019) uploaded BUEST ID card',
+        category: ActivityCategory.user,
+        timestamp: now.subtract(const Duration(hours: 3)),
+      ),
+      AdminActivityItem(
+        id: 'act-5',
+        title: 'Moderation review approved',
+        subtitle: 'White Cotton Lab Coat (INR 290) published to feed',
+        category: ActivityCategory.moderation,
+        timestamp: now.subtract(const Duration(hours: 20)),
+      ),
+    ]);
+  }
+
+  // ── Read accessors ────────────────────────────────────────────────────────
+
+  List<ModerationItem> get moderationItems =>
+      List.unmodifiable(_moderationQueue);
+  List<AuditLogEntry> get auditLogs => List.unmodifiable(_auditLogs);
+  List<StudentAccount> get students => List.unmodifiable(_students);
+  List<CampusReport> get reports => List.unmodifiable(_reports);
+  List<MeetupSpot> get meetupSpots => List.unmodifiable(_meetupSpots);
+  List<AdminActivityItem> get recentActivity =>
+      List.unmodifiable(_recentActivity);
+
+  // ── FastAPI Health & Analytics ────────────────────────────────────────────
+
+  Future<BackendHealthStatus> checkBackendHealth() async {
+    final stopwatch = Stopwatch()..start();
+    bool isOnline = false;
+    String serviceName = 'campuskart-ai';
+    String modelName = 'offline-heuristic';
+    bool groqConfigured = false;
+    bool analyticsReachable = false;
+    String? errorMessage;
+
+    try {
+      final healthResp = await _httpClient
+          .get(Uri.parse('${AiService.baseUrl}/health'))
+          .timeout(const Duration(seconds: 4));
+
+      if (healthResp.statusCode == 200) {
+        isOnline = true;
+        final data = jsonDecode(healthResp.body) as Map<String, dynamic>;
+        serviceName = data['service'] as String? ?? 'campuskart-ai';
+        modelName = data['model'] as String? ?? 'llama-3.1-8b-instant';
+        groqConfigured = data['groq_configured'] as bool? ?? false;
+      } else {
+        errorMessage = 'HTTP ${healthResp.statusCode} from /health';
+      }
+    } catch (e) {
+      errorMessage = 'FastAPI server unreachable (using local fallback)';
+      debugPrint('Admin health check failed: $e');
+    }
+
+    if (isOnline) {
+      try {
+        final analyticsResp = await _httpClient
+            .get(
+              Uri.parse('${AiService.baseUrl}/api/v1/admin/analytics'),
+              headers: _adminHeaders,
+            )
+            .timeout(const Duration(seconds: 4));
+        analyticsReachable = analyticsResp.statusCode == 200;
+      } catch (_) {
+        analyticsReachable = false;
+      }
+    }
+
+    stopwatch.stop();
+    return BackendHealthStatus(
+      isOnline: isOnline,
+      serviceName: serviceName,
+      modelName: modelName,
+      groqConfigured: groqConfigured,
+      analyticsReachable: analyticsReachable,
+      latencyMs: stopwatch.elapsedMilliseconds,
+      checkedAt: DateTime.now(),
+      errorMessage: errorMessage,
+    );
+  }
+
+  Future<AdminAnalyticsSummary> fetchOverviewAnalytics() async {
+    final flaggedCount = _moderationQueue
+        .where((item) => item.needsAction)
+        .length;
+    final pendingReports = _reports.where((r) => r.isPending).length;
+    final verifiedStudents = _students
+        .where((s) => s.isVerified && !s.isSuspended)
+        .length;
+
+    final localCategories = <String, int>{
+      'Books': 16,
+      'Electronics': 14,
+      'Lab Gear': 8,
+      'Cycles & Transport': 5,
+      'Hostel Essentials': 6,
+      'Furniture': 3,
+    };
+
+    try {
+      final response = await _httpClient
+          .get(
+            Uri.parse('${AiService.baseUrl}/api/v1/admin/analytics'),
+            headers: _adminHeaders,
+          )
+          .timeout(const Duration(seconds: 4));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final rawList = data['category_distribution'] as List<dynamic>?;
+        final parsedBreakdown = <String, int>{};
+        if (rawList != null && rawList.isNotEmpty) {
+          for (final entry in rawList) {
+            if (entry is Map<String, dynamic>) {
+              final cat = entry['category']?.toString() ?? '';
+              final count = (entry['count'] as num?)?.toInt() ?? 0;
+              if (cat.isNotEmpty) {
+                parsedBreakdown[cat] = count;
+              }
+            }
+          }
+        } else {
+          final rawMap = data['category_breakdown'] as Map<String, dynamic>?;
+          if (rawMap != null) {
+            rawMap.forEach((k, v) {
+              parsedBreakdown[k] = (v as num?)?.toInt() ?? 0;
+            });
+          }
+        }
+
+        return AdminAnalyticsSummary(
+          totalActiveListings:
+              (data['total_active_listings'] as num?)?.toInt() ??
+              _baseActiveListingsCount,
+          flaggedQueueCount: flaggedCount,
+          pendingReportsCount: pendingReports,
+          completedDealsCount:
+              (data['completed_deals_count'] as num?)?.toInt() ??
+              (data['completed_deals'] as num?)?.toInt() ??
+              _completedDealsCount,
+          completedVolumeInr:
+              (data['completed_deals_volume_inr'] as num?)?.toDouble() ??
+              (data['completed_volume_inr'] as num?)?.toDouble() ??
+              _completedVolumeInr,
+          verifiedStudentsCount: verifiedStudents,
+          totalStudentsCount: _students.length,
+          categoryBreakdown: parsedBreakdown.isNotEmpty
+              ? parsedBreakdown
+              : localCategories,
+          fromBackend: true,
+        );
+      }
+    } catch (e) {
+      debugPrint('Analytics endpoint fallback: $e');
+    }
+
+    return AdminAnalyticsSummary(
+      totalActiveListings: _baseActiveListingsCount,
+      flaggedQueueCount: flaggedCount,
+      pendingReportsCount: pendingReports,
+      completedDealsCount: _completedDealsCount,
+      completedVolumeInr: _completedVolumeInr,
+      verifiedStudentsCount: verifiedStudents,
+      totalStudentsCount: _students.length,
+      categoryBreakdown: localCategories,
+      fromBackend: false,
+    );
+  }
+
+  // ── AI Listing Moderation ─────────────────────────────────────────────────
+
+  Future<AiRiskAssessment> moderateListingWithAi(ListingModel listing) async {
+    try {
+      final response = await _httpClient
+          .post(
+            Uri.parse('${AiService.baseUrl}/api/v1/ai/moderate-listing'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'title': listing.title,
+              'description': listing.description,
+              'category': listing.category,
+              'price': listing.price <= 0 ? 100.0 : listing.price,
+            }),
+          )
+          .timeout(const Duration(seconds: 5));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final assessment = AiRiskAssessment.fromJson(
+          data,
+          fallbackDescription: listing.description,
+          fromBackend: true,
+        );
+        _updateItemRisk(listing.id, assessment);
+        return assessment;
+      }
+    } catch (e) {
+      debugPrint('AI moderation fallback for ${listing.id}: $e');
+    }
+
+    final fallback = _localHeuristicModeration(listing);
+    _updateItemRisk(listing.id, fallback);
+    return fallback;
+  }
+
+  void _updateItemRisk(String listingId, AiRiskAssessment assessment) {
+    final idx = _moderationQueue.indexWhere((m) => m.listing.id == listingId);
+    if (idx != -1) {
+      _moderationQueue[idx] = _moderationQueue[idx].copyWith(risk: assessment);
+    }
+  }
+
+  AiRiskAssessment _localHeuristicModeration(ListingModel listing) {
+    final text = '${listing.title} ${listing.description}';
+    final lower = text.toLowerCase();
+    final flags = <String>[];
+
+    final phoneRegex = RegExp(r'(?:\+91[\-\s]?)?[6-9]\d{9}');
+    if (phoneRegex.hasMatch(text)) {
+      flags.add('phone_number_detected');
+    }
+    if (lower.contains('whatsapp') || lower.contains('telegram')) {
+      flags.add('external_messaging_redirect');
+    }
+    if (lower.contains('induction') ||
+        lower.contains('heater') ||
+        lower.contains('vape') ||
+        lower.contains('alcohol')) {
+      flags.add('prohibited_campus_item_check');
+    }
+    if (listing.price >= 5000) {
+      flags.add('high_value_item');
+    }
+
+    final sanitized = listing.description.replaceAll(
+      phoneRegex,
+      '[contact hidden - use CampusKart chat]',
+    );
+
+    final riskLevel = flags.contains('prohibited_campus_item_check')
+        ? RiskLevel.high
+        : (flags.isNotEmpty ? RiskLevel.medium : RiskLevel.low);
+
+    return AiRiskAssessment(
+      isSafe: riskLevel == RiskLevel.low,
+      riskLevel: riskLevel,
+      flags: flags,
+      sanitizedDescription: sanitized,
+      checkedAt: DateTime.now(),
+      fromBackend: false,
+    );
+  }
+
+  // ── Moderation Actions ────────────────────────────────────────────────────
+
+  Future<AuditLogEntry> submitModerationDecision({
+    required String listingId,
+    required ModerationStatus targetStatus,
+    required String moderatorName,
+    required String note,
+  }) async {
+    final idx = _moderationQueue.indexWhere((m) => m.listing.id == listingId);
+    if (idx == -1) {
+      throw StateError('Moderation item $listingId not found');
+    }
+
+    final current = _moderationQueue[idx];
+    final actionSlug = switch (targetStatus) {
+      ModerationStatus.approved => 'approve',
+      ModerationStatus.changesRequested => 'flag',
+      ModerationStatus.removed => 'remove',
+      _ => 'flag',
+    };
+
+    final safeReason = note.trim().length >= 3
+        ? note.trim()
+        : 'Moderator decision: ${targetStatus.label}';
+
+    var synced = false;
+    try {
+      final response = await _httpClient
+          .post(
+            Uri.parse('${AiService.baseUrl}/api/v1/admin/moderation-review'),
+            headers: _adminHeaders,
+            body: jsonEncode({
+              'listing_id': listingId,
+              'action': actionSlug,
+              'reason': safeReason,
+              'moderator_id': moderatorName,
+              'listing_title': current.listing.title,
+              'listing_description': current.listing.description,
+              'category': current.listing.category,
+              'price': current.listing.price <= 0
+                  ? 100.0
+                  : current.listing.price,
+            }),
+          )
+          .timeout(const Duration(seconds: 4));
+      synced = response.statusCode == 200;
+    } catch (e) {
+      debugPrint('Moderation review recorded locally ($e)');
+    }
+
+    var updatedListing = current.listing;
+    if (targetStatus == ModerationStatus.approved &&
+        current.risk.sanitizedDescription.isNotEmpty &&
+        !current.risk.isSafe) {
+      updatedListing = current.listing.copyWith(
+        description: current.risk.sanitizedDescription,
+      );
+    }
+
+    if (current.status != ModerationStatus.approved &&
+        targetStatus == ModerationStatus.approved) {
+      _baseActiveListingsCount += 1;
+    } else if (current.status == ModerationStatus.approved &&
+        targetStatus == ModerationStatus.removed &&
+        _baseActiveListingsCount > 0) {
+      _baseActiveListingsCount -= 1;
+    }
+
+    _moderationQueue[idx] = current.copyWith(
+      listing: updatedListing,
+      status: targetStatus,
+      moderatorNote: note.isEmpty ? targetStatus.label : note,
+    );
+
+    final entry = AuditLogEntry(
+      id: 'aud-${DateTime.now().millisecondsSinceEpoch}',
+      listingId: listingId,
+      listingTitle: current.listing.title,
+      action: switch (targetStatus) {
+        ModerationStatus.approved => 'approved',
+        ModerationStatus.changesRequested => 'edit_requested',
+        ModerationStatus.removed => 'removed',
+        _ => 'updated',
+      },
+      moderatorName: moderatorName,
+      note: note.isEmpty ? 'Decision: ${targetStatus.label}' : note,
+      timestamp: DateTime.now(),
+      syncedToBackend: synced,
+    );
+    _auditLogs.insert(0, entry);
+
+    _recentActivity.insert(
+      0,
+      AdminActivityItem(
+        id: 'act-${DateTime.now().millisecondsSinceEpoch}',
+        title: '${targetStatus.label}: ${current.listing.title}',
+        subtitle: '$moderatorName • ${entry.note}',
+        category: ActivityCategory.moderation,
+        timestamp: DateTime.now(),
+      ),
+    );
+
+    return entry;
+  }
+
+  // ── Student Directory Actions ─────────────────────────────────────────────
+
+  void toggleStudentVerification(String uid) {
+    final idx = _students.indexWhere((s) => s.user.uid == uid);
+    if (idx == -1) return;
+    final current = _students[idx];
+    final nextVerified = !current.isVerified;
+    _students[idx] = current.copyWith(isVerified: nextVerified);
+    _recentActivity.insert(
+      0,
+      AdminActivityItem(
+        id: 'act-${DateTime.now().millisecondsSinceEpoch}',
+        title: nextVerified
+            ? 'Verified student ${current.user.displayName}'
+            : 'Revoked verification for ${current.user.displayName}',
+        subtitle: '${current.rollNumber} • ${current.department}',
+        category: ActivityCategory.user,
+        timestamp: DateTime.now(),
+      ),
+    );
+  }
+
+  void toggleStudentSuspension(String uid) {
+    final idx = _students.indexWhere((s) => s.user.uid == uid);
+    if (idx == -1) return;
+    final current = _students[idx];
+    final nextSuspended = !current.isSuspended;
+    _students[idx] = current.copyWith(isSuspended: nextSuspended);
+    _recentActivity.insert(
+      0,
+      AdminActivityItem(
+        id: 'act-${DateTime.now().millisecondsSinceEpoch}',
+        title: nextSuspended
+            ? 'Suspended account ${current.rollNumber}'
+            : 'Reactivated account ${current.rollNumber}',
+        subtitle: '${current.user.displayName} • ${current.hostel}',
+        category: ActivityCategory.user,
+        timestamp: DateTime.now(),
+      ),
+    );
+  }
+
+  // ── Reports Actions ───────────────────────────────────────────────────────
+
+  void updateReportStatus({
+    required String reportId,
+    required ReportStatus status,
+    String? resolutionNote,
+  }) {
+    final idx = _reports.indexWhere((r) => r.id == reportId);
+    if (idx == -1) return;
+    final current = _reports[idx];
+    _reports[idx] = current.copyWith(
+      status: status,
+      resolutionNote: resolutionNote ?? current.resolutionNote,
+    );
+    _recentActivity.insert(
+      0,
+      AdminActivityItem(
+        id: 'act-${DateTime.now().millisecondsSinceEpoch}',
+        title: 'Report ${current.id.toUpperCase()} marked ${status.label}',
+        subtitle: '${current.category} involving ${current.reportedUserRollNo}',
+        category: ActivityCategory.report,
+        timestamp: DateTime.now(),
+      ),
+    );
+  }
+
+  // ── Meetup Spots Actions ──────────────────────────────────────────────────
+
+  Future<List<MeetupSpot>> syncMeetupSpotsFromBackend() async {
+    try {
+      final response = await _httpClient
+          .get(Uri.parse('${AiService.baseUrl}/api/v1/campus/meetup-spots'))
+          .timeout(const Duration(seconds: 4));
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        final List<dynamic> list = decoded is List
+            ? decoded
+            : (decoded is Map<String, dynamic>
+                  ? (decoded['spots'] as List<dynamic>? ??
+                        decoded['meetup_spots'] as List<dynamic>? ??
+                        [])
+                  : []);
+        if (list.isNotEmpty) {
+          final syncedSpots = <MeetupSpot>[];
+          for (var i = 0; i < list.length; i++) {
+            if (list[i] is Map<String, dynamic>) {
+              syncedSpots.add(
+                MeetupSpot.fromJson(list[i] as Map<String, dynamic>, i),
+              );
+            }
+          }
+          if (syncedSpots.isNotEmpty) {
+            _meetupSpots
+              ..clear()
+              ..addAll(syncedSpots);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Meetup spots sync fallback: $e');
+    }
+    return meetupSpots;
+  }
+
+  void toggleMeetupSpot(String spotId) {
+    final idx = _meetupSpots.indexWhere((s) => s.id == spotId);
+    if (idx == -1) return;
+    final current = _meetupSpots[idx];
+    _meetupSpots[idx] = current.copyWith(isActive: !current.isActive);
+    _recentActivity.insert(
+      0,
+      AdminActivityItem(
+        id: 'act-${DateTime.now().millisecondsSinceEpoch}',
+        title: '${current.name} ${!current.isActive ? "activated" : "paused"}',
+        subtitle: 'Safe meetup zone updated by moderator',
+        category: ActivityCategory.system,
+        timestamp: DateTime.now(),
+      ),
+    );
+  }
+
+  void addMeetupSpot({
+    required String name,
+    required String zone,
+    required String timings,
+    required String safetyNotes,
+    required bool isCctvCovered,
+  }) {
+    final spot = MeetupSpot(
+      id: 'spot-${DateTime.now().millisecondsSinceEpoch}',
+      name: name.trim(),
+      zone: zone.trim(),
+      timings: timings.trim(),
+      safetyNotes: safetyNotes.trim(),
+      isActive: true,
+      isCctvCovered: isCctvCovered,
+      dealsCompleted: 0,
+    );
+    _meetupSpots.insert(0, spot);
+    _recentActivity.insert(
+      0,
+      AdminActivityItem(
+        id: 'act-${DateTime.now().millisecondsSinceEpoch}',
+        title: 'Added safe meetup spot: ${spot.name}',
+        subtitle: '${spot.zone} (${spot.timings})',
+        category: ActivityCategory.system,
+        timestamp: DateTime.now(),
+      ),
+    );
+  }
+}
