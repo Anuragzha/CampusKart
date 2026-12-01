@@ -163,11 +163,50 @@ class FirebaseAuthRepository implements AuthRepository {
 
   AuthUser? _mapUser(fb.User? user) {
     if (user == null) return null;
+    final fallbackName = (user.email ?? '').split('@').first;
     return AuthUser(
       uid: user.uid,
       email: user.email ?? '',
-      displayName: user.displayName ?? 'BUEST Student',
+      displayName: (user.displayName != null && user.displayName!.trim().isNotEmpty)
+          ? user.displayName!.trim()
+          : (fallbackName.isNotEmpty ? fallbackName : 'BUEST Student'),
     );
+  }
+
+  Never _rethrowReadable(fb.FirebaseAuthException e) {
+    switch (e.code) {
+      case 'user-not-found':
+      case 'invalid-credential':
+        throw const FormatException(
+          'Invalid email or password. Please check your credentials.',
+        );
+      case 'wrong-password':
+        throw const FormatException('Incorrect password. Please try again.');
+      case 'invalid-email':
+        throw const FormatException('Enter a valid email address.');
+      case 'email-already-in-use':
+        throw const FormatException(
+          'An account with this email already exists. Try signing in.',
+        );
+      case 'weak-password':
+        throw const FormatException('Password should be at least 6 characters.');
+      case 'operation-not-allowed':
+        throw const FormatException(
+          'Email/Password sign-in is not enabled in Firebase Console yet.',
+        );
+      case 'network-request-failed':
+        throw const FormatException(
+          'Network error while reaching Firebase Auth. Check your connection.',
+        );
+      case 'too-many-requests':
+        throw const FormatException(
+          'Too many attempts. Please wait a moment and try again.',
+        );
+      default:
+        throw FormatException(
+          e.message ?? 'Authentication failed (${e.code}).',
+        );
+    }
   }
 
   @override
@@ -182,11 +221,15 @@ class FirebaseAuthRepository implements AuthRepository {
     required String email,
     required String password,
   }) async {
-    final credential = await _auth.signInWithEmailAndPassword(
-      email: email,
-      password: password,
-    );
-    return _mapUser(credential.user);
+    try {
+      final credential = await _auth.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      return _mapUser(credential.user);
+    } on fb.FirebaseAuthException catch (e) {
+      _rethrowReadable(e);
+    }
   }
 
   @override
@@ -195,12 +238,20 @@ class FirebaseAuthRepository implements AuthRepository {
     required String password,
     required String displayName,
   }) async {
-    final credential = await _auth.createUserWithEmailAndPassword(
-      email: email,
-      password: password,
-    );
-    await credential.user?.updateDisplayName(displayName);
-    return _mapUser(credential.user);
+    try {
+      final credential = await _auth.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      final user = credential.user;
+      if (user != null) {
+        await user.updateDisplayName(displayName.trim());
+        await user.reload();
+      }
+      return _mapUser(_auth.currentUser ?? user);
+    } on fb.FirebaseAuthException catch (e) {
+      _rethrowReadable(e);
+    }
   }
 
   @override
@@ -208,7 +259,11 @@ class FirebaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> sendPasswordResetEmail({required String email}) async {
-    await _auth.sendPasswordResetEmail(email: email);
+    try {
+      await _auth.sendPasswordResetEmail(email: email.trim());
+    } on fb.FirebaseAuthException catch (e) {
+      _rethrowReadable(e);
+    }
   }
 
   @override

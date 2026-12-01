@@ -20,6 +20,18 @@ abstract class UserRepository {
 
   /// Increment the [listingsCount] for a user.
   Future<void> incrementListingsCount(String uid);
+
+  /// Toggle a listing ID inside the user's [favorites] watchlist.
+  Future<void> toggleFavorite(String uid, String listingId, bool add);
+
+  /// Ensures a profile document exists for an authenticated user.
+  Future<void> ensureUserProfile({
+    required String uid,
+    required String email,
+    required String displayName,
+    String? rollNumber,
+    String? campusLocation,
+  });
 }
 
 // ── In-memory Mock implementation ─────────────────────────────────────────
@@ -190,6 +202,45 @@ class MockUserRepository implements UserRepository {
     _users[uid] = existing.copyWith(listingsCount: existing.listingsCount + 1);
     _notify();
   }
+
+  @override
+  Future<void> toggleFavorite(String uid, String listingId, bool add) async {
+    final existing = _users[uid];
+    if (existing == null) return;
+    final next = Set<String>.from(existing.favorites);
+    if (add) {
+      next.add(listingId);
+    } else {
+      next.remove(listingId);
+    }
+    _users[uid] = existing.copyWith(favorites: next.toList());
+    _notify();
+  }
+
+  @override
+  Future<void> ensureUserProfile({
+    required String uid,
+    required String email,
+    required String displayName,
+    String? rollNumber,
+    String? campusLocation,
+  }) async {
+    if (_users.containsKey(uid)) return;
+    _users[uid] = UserModel(
+      uid: uid,
+      displayName: displayName,
+      email: email,
+      photoUrl: '',
+      campusLocation: campusLocation ?? 'BUEST Campus',
+      listingsCount: 0,
+      joinedAt: DateTime.now(),
+      rollNumber: rollNumber ?? email.split('@').first.toUpperCase(),
+      department: 'BUEST Student',
+      semester: 'Active Member',
+      isVerified: true,
+    );
+    _notify();
+  }
 }
 
 // ── Firestore implementation ──────────────────────────────────────────────
@@ -220,7 +271,7 @@ class FirestoreUserRepository implements UserRepository {
 
   @override
   Future<void> setUser(UserModel user) async {
-    await _usersRef.doc(user.uid).set(user.toMap());
+    await _usersRef.doc(user.uid).set(user.toMap(), SetOptions(merge: true));
   }
 
   @override
@@ -230,6 +281,54 @@ class FirestoreUserRepository implements UserRepository {
 
   @override
   Future<void> incrementListingsCount(String uid) async {
-    await _usersRef.doc(uid).update({'listingsCount': FieldValue.increment(1)});
+    await _usersRef.doc(uid).set(
+      {'listingsCount': FieldValue.increment(1)},
+      SetOptions(merge: true),
+    );
+  }
+
+  @override
+  Future<void> toggleFavorite(String uid, String listingId, bool add) async {
+    await _usersRef.doc(uid).set(
+      {
+        'favorites': add
+            ? FieldValue.arrayUnion([listingId])
+            : FieldValue.arrayRemove([listingId]),
+      },
+      SetOptions(merge: true),
+    );
+  }
+
+  @override
+  Future<void> ensureUserProfile({
+    required String uid,
+    required String email,
+    required String displayName,
+    String? rollNumber,
+    String? campusLocation,
+  }) async {
+    final docRef = _usersRef.doc(uid);
+    final existing = await docRef.get();
+    if (existing.exists) return;
+
+    final derivedRoll = (rollNumber != null && rollNumber.trim().isNotEmpty)
+        ? rollNumber.trim().toUpperCase()
+        : email.split('@').first.toUpperCase();
+
+    await docRef.set(
+      UserModel(
+        uid: uid,
+        displayName: displayName.trim().isEmpty ? 'BUEST Student' : displayName.trim(),
+        email: email.trim().toLowerCase(),
+        photoUrl: '',
+        campusLocation: campusLocation ?? 'BUEST Campus',
+        listingsCount: 0,
+        joinedAt: DateTime.now(),
+        rollNumber: derivedRoll.isEmpty ? 'BUEST-ID' : derivedRoll,
+        department: 'BUEST Student',
+        semester: 'Active Member',
+        isVerified: true,
+      ).toMap(),
+    );
   }
 }

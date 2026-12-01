@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:campus_kart/src/core/constants/app_colors.dart';
+import 'package:campus_kart/src/core/services/firebase_runtime.dart';
 import 'package:campus_kart/src/core/widgets/widgets.dart';
 import 'package:campus_kart/src/features/auth/presentation/providers/auth_providers.dart';
+import 'package:campus_kart/src/features/profile/presentation/providers/profile_providers.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -37,10 +39,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     try {
-      await ref.read(authRepositoryProvider).signInWithEmailAndPassword(
+      if (isFirebaseReady) {
+        ref.read(demoModeProvider.notifier).state = false;
+      }
+      final authUser = await ref
+          .read(authRepositoryProvider)
+          .signInWithEmailAndPassword(
             email: _emailController.text.trim(),
             password: _passwordController.text,
           );
+      if (authUser != null && isFirebaseReady) {
+        await ref.read(userRepositoryProvider).ensureUserProfile(
+              uid: authUser.uid,
+              email: authUser.email,
+              displayName: authUser.displayName,
+            );
+      }
       if (mounted) context.go('/home');
     } on FormatException catch (e) {
       if (mounted) {
@@ -65,8 +79,84 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _errorMessage = null;
     });
 
+    ref.read(demoModeProvider.notifier).state = true;
     await ref.read(authRepositoryProvider).signInAsDemoStudent();
     if (mounted) context.go('/home');
+  }
+
+  Future<void> _showForgotPasswordDialog() async {
+    final resetController = TextEditingController(
+      text: _emailController.text.trim(),
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: const Text(
+          'Reset Password',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter your registered email to receive a Firebase password reset link.',
+              style: TextStyle(fontSize: 13, color: Color(0xFF475569)),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: resetController,
+              keyboardType: TextInputType.emailAddress,
+              decoration: _fieldDecoration(
+                hint: 'you@buest.edu.in',
+                icon: Icons.alternate_email_rounded,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final email = resetController.text.trim();
+              if (email.isEmpty || !email.contains('@')) return;
+              try {
+                if (isFirebaseReady) {
+                  ref.read(demoModeProvider.notifier).state = false;
+                }
+                await ref
+                    .read(authRepositoryProvider)
+                    .sendPasswordResetEmail(email: email);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Password reset email sent to $email.'),
+                      backgroundColor: const Color(0xFF059669),
+                    ),
+                  );
+                }
+              } on FormatException catch (e) {
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  setState(() => _errorMessage = e.message);
+                }
+              }
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF0F172A),
+            ),
+            child: const Text('Send Link'),
+          ),
+        ],
+      ),
+    );
+    resetController.dispose();
   }
 
   @override
@@ -216,7 +306,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ),
                               ),
                             ),
-                            validator: (v) {
+                          validator: (v) {
                               if (v == null || v.length < 6) {
                                 return 'Password must be at least 6 characters';
                               }
@@ -224,7 +314,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             },
                           ),
 
-                          const SizedBox(height: 20),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: _isLoading
+                                  ? null
+                                  : _showForgotPasswordDialog,
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 6,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                'Forgot password?',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 14),
 
                           SizedBox(
                             height: 48,

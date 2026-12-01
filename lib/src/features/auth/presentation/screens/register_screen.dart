@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:campus_kart/src/core/constants/app_colors.dart';
+import 'package:campus_kart/src/core/services/firebase_runtime.dart';
 import 'package:campus_kart/src/features/auth/presentation/providers/auth_providers.dart';
 import 'package:campus_kart/src/features/profile/data/user_model.dart';
 import 'package:campus_kart/src/features/profile/presentation/providers/profile_providers.dart';
@@ -52,6 +53,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     });
 
     try {
+      if (isFirebaseReady) {
+        ref.read(demoModeProvider.notifier).state = false;
+      }
       final authUser = await ref
           .read(authRepositoryProvider)
           .createUserWithEmailAndPassword(

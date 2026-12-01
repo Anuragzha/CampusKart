@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:campus_kart/src/core/constants/app_colors.dart';
+import 'package:campus_kart/src/core/services/firebase_runtime.dart';
 import 'package:campus_kart/src/core/utils/responsive.dart';
 import 'package:campus_kart/src/core/widgets/widgets.dart';
 import 'package:campus_kart/src/features/auth/presentation/providers/auth_providers.dart';
@@ -570,6 +571,7 @@ class ProfileScreen extends ConsumerWidget {
                   child: OutlinedButton.icon(
                     onPressed: () async {
                       await ref.read(authRepositoryProvider).signOut();
+                      ref.read(demoModeProvider.notifier).state = !isFirebaseReady;
                       if (context.mounted) context.go('/login');
                     },
                     icon: const Icon(

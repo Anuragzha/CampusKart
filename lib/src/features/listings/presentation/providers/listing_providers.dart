@@ -1,14 +1,28 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:campus_kart/src/core/services/firebase_runtime.dart';
+import 'package:campus_kart/src/features/auth/presentation/providers/auth_providers.dart';
 import 'package:campus_kart/src/features/listings/data/listing_model.dart';
 import 'package:campus_kart/src/features/listings/data/listing_repository.dart';
+import 'package:campus_kart/src/features/listings/data/storage_service.dart';
+import 'package:campus_kart/src/features/profile/presentation/providers/profile_providers.dart';
 
-// ── Repository provider ───────────────────────────────────────────────────
+// ── Repository & storage providers ────────────────────────────────────────
 
 final _sharedMockRepo = MockListingRepository();
 
-/// Provides the active [ListingRepository] implementation.
+/// Provides the active [ListingRepository] implementation:
+/// [FirestoreListingRepository] when Firebase is live, [MockListingRepository]
+/// in demo / widget test mode.
 final listingRepositoryProvider = Provider<ListingRepository>((ref) {
+  final isDemo = ref.watch(demoModeProvider);
+  if (isFirebaseReady && !isDemo) {
+    return FirestoreListingRepository();
+  }
   return _sharedMockRepo;
+});
+
+final storageServiceProvider = Provider<StorageService>((ref) {
+  return StorageService();
 });
 
 // ── Sort & Filter state providers ─────────────────────────────────────────
@@ -36,13 +50,29 @@ final sortOrderProvider = StateProvider<ListingSortOrder>(
 // ── Watchlist (FR-05) ─────────────────────────────────────────────────────
 
 class WatchlistNotifier extends StateNotifier<Set<String>> {
-  WatchlistNotifier() : super({'calc-fx991ex', 'hero-cycle'});
+  WatchlistNotifier(this._ref, Set<String> initial) : super(initial);
 
-  void toggle(String listingId) {
-    if (state.contains(listingId)) {
-      state = {...state}..remove(listingId);
-    } else {
+  final Ref _ref;
+
+  void syncFromRemote(List<String> remoteFavorites) {
+    final next = remoteFavorites.toSet();
+    if (state.length != next.length || !state.containsAll(next)) {
+      state = next;
+    }
+  }
+
+  Future<void> toggle(String listingId) async {
+    final adding = !state.contains(listingId);
+    if (adding) {
       state = {...state, listingId};
+    } else {
+      state = {...state}..remove(listingId);
+    }
+
+    final isDemo = _ref.read(demoModeProvider);
+    final uid = _ref.read(currentUserIdProvider);
+    if (isFirebaseReady && !isDemo && uid != null) {
+      await _ref.read(userRepositoryProvider).toggleFavorite(uid, listingId, adding);
     }
   }
 
@@ -50,9 +80,24 @@ class WatchlistNotifier extends StateNotifier<Set<String>> {
 }
 
 final watchlistProvider =
-    StateNotifierProvider<WatchlistNotifier, Set<String>>(
-      (ref) => WatchlistNotifier(),
-    );
+    StateNotifierProvider<WatchlistNotifier, Set<String>>((ref) {
+      final isDemo = ref.watch(demoModeProvider);
+      final initial = isDemo
+          ? const {'calc-fx991ex', 'hero-cycle'}
+          : const <String>{};
+      final notifier = WatchlistNotifier(ref, initial);
+
+      if (!isDemo && isFirebaseReady) {
+        ref.listen(currentUserProfileProvider, (_, next) {
+          final profile = next.valueOrNull;
+          if (profile != null) {
+            notifier.syncFromRemote(profile.favorites);
+          }
+        }, fireImmediately: true);
+      }
+
+      return notifier;
+    });
 
 // ── Stream providers ──────────────────────────────────────────────────────
 
@@ -60,6 +105,11 @@ final watchlistProvider =
 final listingsStreamProvider = StreamProvider.autoDispose<List<ListingModel>>((
   ref,
 ) {
+  final isDemo = ref.watch(demoModeProvider);
+  final signedInUid = ref.watch(currentUserIdProvider);
+  if (!isDemo && isFirebaseReady && signedInUid == null) {
+    return Stream.value(const []);
+  }
   final repo = ref.watch(listingRepositoryProvider);
   final category = ref.watch(selectedCategoryProvider);
   return repo.getListings(category: category);
@@ -68,6 +118,11 @@ final listingsStreamProvider = StreamProvider.autoDispose<List<ListingModel>>((
 /// Streams every listing regardless of status (for detail lookup & watchlist).
 final allListingsStreamProvider =
     StreamProvider.autoDispose<List<ListingModel>>((ref) {
+      final isDemo = ref.watch(demoModeProvider);
+      final signedInUid = ref.watch(currentUserIdProvider);
+      if (!isDemo && isFirebaseReady && signedInUid == null) {
+        return Stream.value(const []);
+      }
       final repo = ref.watch(listingRepositoryProvider);
       return repo.getAllListings();
     });
@@ -75,6 +130,11 @@ final allListingsStreamProvider =
 /// Streams listings for a specific seller [uid].
 final sellerListingsStreamProvider = StreamProvider.autoDispose
     .family<List<ListingModel>, String>((ref, uid) {
+      final isDemo = ref.watch(demoModeProvider);
+      final signedInUid = ref.watch(currentUserIdProvider);
+      if (!isDemo && isFirebaseReady && signedInUid == null) {
+        return Stream.value(const []);
+      }
       final repo = ref.watch(listingRepositoryProvider);
       return repo.getListingsBySeller(uid);
     });

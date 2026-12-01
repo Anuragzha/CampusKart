@@ -16,6 +16,8 @@ class UserModel {
     this.isVerified = true,
     this.dealsCompleted = 0,
     this.rating = 4.9,
+    this.favorites = const [],
+    this.role = 'student',
   });
 
   final String uid;
@@ -31,6 +33,8 @@ class UserModel {
   final bool isVerified;
   final int dealsCompleted;
   final double rating;
+  final List<String> favorites;
+  final String role;
 
   // ── Firestore deserialization ─────────────────────────────────────────────
 
@@ -53,6 +57,8 @@ class UserModel {
       isVerified: map['isVerified'] as bool? ?? true,
       dealsCompleted: (map['dealsCompleted'] as num?)?.toInt() ?? 0,
       rating: (map['rating'] as num?)?.toDouble() ?? 4.9,
+      favorites: List<String>.from(map['favorites'] as List? ?? const []),
+      role: map['role'] as String? ?? 'student',
     );
   }
 
@@ -76,6 +82,8 @@ class UserModel {
       'isVerified': isVerified,
       'dealsCompleted': dealsCompleted,
       'rating': rating,
+      'favorites': favorites,
+      'role': role,
     };
   }
 
@@ -95,6 +103,8 @@ class UserModel {
     bool? isVerified,
     int? dealsCompleted,
     double? rating,
+    List<String>? favorites,
+    String? role,
   }) {
     return UserModel(
       uid: uid ?? this.uid,
@@ -110,6 +120,8 @@ class UserModel {
       isVerified: isVerified ?? this.isVerified,
       dealsCompleted: dealsCompleted ?? this.dealsCompleted,
       rating: rating ?? this.rating,
+      favorites: favorites ?? this.favorites,
+      role: role ?? this.role,
     );
   }
 

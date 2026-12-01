@@ -484,7 +484,7 @@ class FirestoreChatRepository implements ChatRepository {
   @override
   Stream<List<ChatModel>> getChats(String uid) {
     return _chatsRef
-        .where('buyerId', isEqualTo: uid)
+        .where('participants', arrayContains: uid)
         .orderBy('lastTimestamp', descending: true)
         .snapshots()
         .map(
@@ -527,16 +527,26 @@ class FirestoreChatRepository implements ChatRepository {
     required MessageModel message,
     bool simulatePeerReply = false,
   }) async {
-    final batch = _firestore.batch();
+    final chatRef = _chatsRef.doc(chatId);
+    final chatSnap = await chatRef.get();
+    String? recipientUid;
+    if (chatSnap.exists) {
+      final chat = ChatModel.fromDocumentSnapshot(chatSnap);
+      recipientUid = chat.otherUid(message.senderId);
+    }
 
+    final batch = _firestore.batch();
     final msgRef = _messagesRef(chatId).doc();
     batch.set(msgRef, message.toMap());
 
-    final chatRef = _chatsRef.doc(chatId);
-    batch.update(chatRef, {
+    final updateData = <String, dynamic>{
       'lastMessage': message.text,
       'lastTimestamp': Timestamp.fromDate(message.timestamp),
-    });
+    };
+    if (recipientUid != null && recipientUid.isNotEmpty) {
+      updateData['unreadCounts.$recipientUid'] = FieldValue.increment(1);
+    }
+    batch.update(chatRef, updateData);
 
     await batch.commit();
   }
@@ -556,17 +566,25 @@ class FirestoreChatRepository implements ChatRepository {
   Future<String> createOrGetChat({
     required ListingModel listing,
     required String buyerId,
-    String buyerName = 'Anurag Jha',
+    String buyerName = 'BUEST Student',
   }) async {
+    // Must filter by participants arrayContains to satisfy Firestore Security Rules
     final query = await _chatsRef
+        .where('participants', arrayContains: buyerId)
         .where('listingId', isEqualTo: listing.id)
-        .where('buyerId', isEqualTo: buyerId)
-        .limit(1)
+        .limit(5)
         .get();
-    if (query.docs.isNotEmpty) {
-      return query.docs.first.id;
+
+    for (final doc in query.docs) {
+      final existing = ChatModel.fromDocumentSnapshot(doc);
+      if (existing.buyerId == buyerId && existing.sellerId == listing.sellerId) {
+        return existing.chatId;
+      }
     }
-    return createChat(
+
+    final now = DateTime.now();
+    final initialText = 'Inquiry started for ${listing.title}';
+    final chatRef = await _chatsRef.add(
       ChatModel(
         chatId: '',
         buyerId: buyerId,
@@ -579,10 +597,23 @@ class FirestoreChatRepository implements ChatRepository {
         buyerName: buyerName,
         sellerName: listing.sellerName,
         meetupSpot: listing.location,
-        lastMessage: 'Inquiry started for ${listing.title}',
-        lastTimestamp: DateTime.now(),
+        lastMessage: initialText,
+        lastTimestamp: now,
         unreadCounts: {buyerId: 0, listing.sellerId: 1},
-      ),
+      ).toMap(),
     );
+
+    await _messagesRef(chatRef.id).add(
+      MessageModel(
+        messageId: '',
+        senderId: buyerId,
+        text:
+            'Hi ${listing.sellerName}, is "${listing.title}" still available near ${listing.location}?',
+        timestamp: now,
+        isAiSuggested: false,
+      ).toMap(),
+    );
+
+    return chatRef.id;
   }
 }

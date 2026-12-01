@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:campus_kart/src/core/services/firebase_runtime.dart';
 import 'package:campus_kart/src/features/auth/presentation/providers/auth_providers.dart';
 import 'package:campus_kart/src/features/profile/data/user_model.dart';
 import 'package:campus_kart/src/features/profile/data/user_repository.dart';
@@ -9,6 +10,10 @@ final _sharedMockUserRepo = MockUserRepository();
 
 /// Provides the active [UserRepository] singleton.
 final userRepositoryProvider = Provider<UserRepository>((ref) {
+  final isDemo = ref.watch(demoModeProvider);
+  if (isFirebaseReady && !isDemo) {
+    return FirestoreUserRepository();
+  }
   return _sharedMockUserRepo;
 });
 

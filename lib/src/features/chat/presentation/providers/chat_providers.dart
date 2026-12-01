@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:campus_kart/src/core/services/firebase_runtime.dart';
 import 'package:campus_kart/src/features/auth/presentation/providers/auth_providers.dart';
 import 'package:campus_kart/src/features/chat/data/chat_model.dart';
 import 'package:campus_kart/src/features/chat/data/chat_repository.dart';
@@ -8,8 +9,14 @@ import 'package:campus_kart/src/features/chat/data/message_model.dart';
 
 final _sharedMockChatRepo = MockChatRepository();
 
-/// Provides the active [ChatRepository] singleton (MockChatRepository until Firebase is wired).
+/// Provides the active [ChatRepository] singleton:
+/// uses [FirestoreChatRepository] in live Firebase mode and [MockChatRepository]
+/// in offline demo / widget test mode.
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
+  final isDemo = ref.watch(demoModeProvider);
+  if (isFirebaseReady && !isDemo) {
+    return FirestoreChatRepository();
+  }
   return _sharedMockChatRepo;
 });
 
@@ -20,7 +27,12 @@ final simulatePeerReplyProvider = StateProvider<bool>((ref) => true);
 
 /// Streams all chat threads for the active user.
 final inboxStreamProvider = StreamProvider.autoDispose<List<ChatModel>>((ref) {
-  final uid = ref.watch(activeUserIdProvider);
+  final isDemo = ref.watch(demoModeProvider);
+  final uid = isDemo
+      ? ref.watch(activeUserIdProvider)
+      : ref.watch(currentUserIdProvider);
+  if (uid == null) return Stream.value(const []);
+
   final repo = ref.watch(chatRepositoryProvider);
   return repo.getChats(uid);
 });
@@ -43,7 +55,7 @@ final chatStreamProvider = StreamProvider.autoDispose
 
 // ── Derived providers ─────────────────────────────────────────────────────
 
-/// Total unread message count across all chats for the active user.
+/// Total unread message count across all chats for the current user.
 final totalUnreadCountProvider = Provider.autoDispose<int>((ref) {
   final uid = ref.watch(activeUserIdProvider);
   final chatsAsync = ref.watch(inboxStreamProvider);

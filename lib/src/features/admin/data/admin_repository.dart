@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:campus_kart/src/core/services/firebase_runtime.dart';
 import 'package:campus_kart/src/features/admin/data/admin_models.dart';
 import 'package:campus_kart/src/features/listings/data/ai_service.dart';
 import 'package:campus_kart/src/features/listings/data/listing_model.dart';
@@ -12,7 +15,9 @@ import 'package:campus_kart/src/features/profile/data/user_model.dart';
 class AdminRepository {
   AdminRepository({http.Client? httpClient, String? adminApiKey})
     : _httpClient = httpClient ?? http.Client(),
-      _adminApiKey = adminApiKey ?? 'buest-admin-dev-key' {
+      _adminApiKey =
+          adminApiKey ??
+          const String.fromEnvironment('CAMPUSKART_ADMIN_KEY') {
     _seedInitialData();
   }
 
@@ -32,7 +37,7 @@ class AdminRepository {
 
   Map<String, String> get _adminHeaders => {
     'Content-Type': 'application/json',
-    'X-Admin-Key': _adminApiKey,
+    if (_adminApiKey.trim().isNotEmpty) 'X-Admin-Key': _adminApiKey.trim(),
   };
 
   // ── Seed realistic BUEST campus data (INR, zero emojis) ──────────────────
@@ -639,6 +644,7 @@ class AdminRepository {
   }
 
   Future<AdminAnalyticsSummary> fetchOverviewAnalytics() async {
+    await syncFromFirestore();
     final flaggedCount = _moderationQueue
         .where((item) => item.needsAction)
         .length;
@@ -878,11 +884,21 @@ class AdminRepository {
       _baseActiveListingsCount -= 1;
     }
 
-    _moderationQueue[idx] = current.copyWith(
-      listing: updatedListing,
-      status: targetStatus,
-      moderatorNote: note.isEmpty ? targetStatus.label : note,
-    );
+      _moderationQueue[idx] = current.copyWith(
+        listing: updatedListing,
+        status: targetStatus,
+        moderatorNote: note.isEmpty ? targetStatus.label : note,
+      );
+
+      if (isFirebaseReady) {
+        unawaited(_syncModerationToFirestore(
+          listingId: listingId,
+          targetStatus: targetStatus,
+          updatedDescription: updatedListing.description,
+          moderatorName: moderatorName,
+          note: safeReason,
+        ));
+      }
 
     final entry = AuditLogEntry(
       id: 'aud-${DateTime.now().millisecondsSinceEpoch}',
@@ -1067,5 +1083,107 @@ class AdminRepository {
         timestamp: DateTime.now(),
       ),
     );
+  }
+
+  // ── Firestore Live Sync Helpers ───────────────────────────────────────────
+
+  Future<void> _syncModerationToFirestore({
+    required String listingId,
+    required ModerationStatus targetStatus,
+    required String updatedDescription,
+    required String moderatorName,
+    required String note,
+  }) async {
+    try {
+      final db = FirebaseFirestore.instance;
+      final listingRef = db.collection('listings').doc(listingId);
+      final snap = await listingRef.get();
+      if (snap.exists) {
+        if (targetStatus == ModerationStatus.removed) {
+          await listingRef.update({'status': ListingStatus.sold.name});
+        } else {
+          await listingRef.update({
+            'status': ListingStatus.active.name,
+            'description': updatedDescription,
+          });
+        }
+      }
+      await db.collection('moderation_logs').add({
+        'listingId': listingId,
+        'status': targetStatus.name,
+        'moderatorName': moderatorName,
+        'note': note,
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      debugPrint('Firestore moderation sync skipped: $e');
+    }
+  }
+
+  /// Syncs live Firestore `listings` and `users` into the Admin Console when
+  /// authenticated against Firebase (`campuskart-backend`).
+  Future<void> syncFromFirestore() async {
+    if (!isFirebaseReady) return;
+    try {
+      final db = FirebaseFirestore.instance;
+      final listingsSnap = await db
+          .collection('listings')
+          .orderBy('createdAt', descending: true)
+          .limit(30)
+          .get();
+
+      if (listingsSnap.docs.isNotEmpty) {
+        _baseActiveListingsCount = listingsSnap.docs
+            .where((d) => d.data()['status'] != 'sold')
+            .length;
+        for (final doc in listingsSnap.docs) {
+          final listing = ListingModel.fromDocumentSnapshot(doc);
+          final exists = _moderationQueue.any((m) => m.listing.id == listing.id);
+          if (!exists) {
+            final risk = _localHeuristicModeration(listing);
+            _moderationQueue.insert(
+              0,
+              ModerationItem(
+                listing: listing,
+                sellerRollNo: listing.sellerHandle.replaceAll('@', '').toUpperCase(),
+                status: risk.isSafe
+                    ? ModerationStatus.pending
+                    : ModerationStatus.flagged,
+                flagReason: risk.isSafe
+                    ? 'Submitted via live Firestore feed'
+                    : risk.flags.join(', '),
+                risk: risk,
+                submittedAt: listing.createdAt,
+              ),
+            );
+          }
+        }
+      }
+
+      final usersSnap = await db.collection('users').limit(50).get();
+      for (final doc in usersSnap.docs) {
+        final u = UserModel.fromDocumentSnapshot(doc);
+        final exists = _students.any((s) => s.user.uid == u.uid);
+        if (!exists) {
+          _students.insert(
+            0,
+            StudentAccount(
+              user: u,
+              rollNumber: u.rollNumber,
+              department: u.department,
+              hostel: u.campusLocation,
+              semester: u.semester,
+              isVerified: u.isVerified,
+              isSuspended: false,
+              completedDeals: u.dealsCompleted,
+              totalVolumeInr: 0,
+              openReportsCount: 0,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('Firestore admin sync fallback: $e');
+    }
   }
 }

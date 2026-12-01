@@ -1,14 +1,19 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:campus_kart/src/core/constants/app_colors.dart';
+import 'package:campus_kart/src/core/services/firebase_runtime.dart';
 import 'package:campus_kart/src/core/utils/responsive.dart';
 import 'package:campus_kart/src/features/auth/presentation/providers/auth_providers.dart';
 import 'package:campus_kart/src/features/listings/data/ai_service.dart';
 import 'package:campus_kart/src/features/listings/data/listing_model.dart';
+import 'package:campus_kart/src/features/listings/data/storage_service.dart';
 import 'package:campus_kart/src/features/listings/presentation/providers/listing_providers.dart';
 import 'package:campus_kart/src/features/listings/presentation/widgets/category_filter_bar.dart';
 import 'package:campus_kart/src/features/listings/presentation/widgets/listing_card.dart';
+import 'package:campus_kart/src/features/profile/presentation/providers/profile_providers.dart';
 
 class CreateListingScreen extends ConsumerStatefulWidget {
   const CreateListingScreen({super.key});
@@ -36,6 +41,8 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
   String? _moderationAlert;
   List<String> _suggestedTags = [];
   final List<String> _photoUrls = [];
+  final List<XFile> _pickedFiles = [];
+  final List<Uint8List> _pickedBytes = [];
 
   static const List<String> _conditions = ['New', 'Like New', 'Good', 'Fair'];
   static const List<String> _samplePhotoPool = [
@@ -54,13 +61,43 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
     super.dispose();
   }
 
-  void _addPhotoPlaceholder() {
-    if (_photoUrls.length >= 5) return;
-    setState(() {
-      _photoUrls.add(
-        _samplePhotoPool[_photoUrls.length % _samplePhotoPool.length],
-      );
-    });
+  int get _totalPhotosCount => _pickedFiles.length + _photoUrls.length;
+
+  Future<void> _pickOrAddPhoto() async {
+    final remaining = StorageService.maxListingPhotos - _totalPhotosCount;
+    if (remaining <= 0) return;
+
+    final isDemo = ref.read(demoModeProvider);
+    if (!isFirebaseReady || isDemo) {
+      setState(() {
+        _photoUrls.add(
+          _samplePhotoPool[_photoUrls.length % _samplePhotoPool.length],
+        );
+      });
+      return;
+    }
+
+    try {
+      final storage = ref.read(storageServiceProvider);
+      final files = await storage.pickListingImages(maxRemaining: remaining);
+      if (files.isEmpty) return;
+
+      final loadedBytes = <Uint8List>[];
+      for (final file in files) {
+        loadedBytes.add(await file.readAsBytes());
+      }
+      if (!mounted) return;
+      setState(() {
+        _pickedFiles.addAll(files);
+        _pickedBytes.addAll(loadedBytes);
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not pick photo: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _enhanceWithAi() async {
@@ -177,7 +214,38 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
 
     final activeUid = ref.read(activeUserIdProvider);
     final activeName =
-        ref.read(currentUserDisplayNameProvider) ?? 'Anurag Jha';
+        ref.read(currentUserDisplayNameProvider) ?? 'BUEST Student';
+    final activeEmail = ref.read(currentUserEmailProvider) ?? '';
+    final isDemo = ref.read(demoModeProvider);
+
+    final uploadedUrls = List<String>.from(_photoUrls);
+    if (_pickedFiles.isNotEmpty && isFirebaseReady && !isDemo) {
+      try {
+        final storage = ref.read(storageServiceProvider);
+        final remoteUrls = await storage.uploadListingImages(
+          sellerId: activeUid,
+          files: _pickedFiles,
+        );
+        uploadedUrls.addAll(remoteUrls);
+      } catch (e) {
+        if (mounted) {
+          setState(() => _isPublishing = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Photo upload failed ($e). Check Firebase Storage setup.',
+              ),
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+          );
+        }
+        return;
+      }
+    }
+
+    final handleSource = activeEmail.isNotEmpty
+        ? activeEmail.split('@').first
+        : activeName.toLowerCase().replaceAll(' ', '_');
 
     final newListing = ListingModel(
       id: 'listing-${DateTime.now().millisecondsSinceEpoch}',
@@ -187,8 +255,8 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
       price: price,
       condition: ListingCondition.fromString(_selectedCondition),
       category: category,
-      photoUrls: _photoUrls.isNotEmpty
-          ? List<String>.from(_photoUrls)
+      photoUrls: uploadedUrls.isNotEmpty
+          ? uploadedUrls
           : [_samplePhotoPool.first],
       status: ListingStatus.active,
       location: _selectedMeetupSpot,
@@ -196,7 +264,7 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
       isFeatured: false,
       isNegotiable: _negotiable,
       sellerName: activeName,
-      sellerHandle: '@anurag_buest',
+      sellerHandle: '@$handleSource',
       specs: {
         'Category': category,
         'Condition': _selectedCondition,
@@ -205,6 +273,11 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
     );
 
     await ref.read(listingRepositoryProvider).createListing(newListing);
+    try {
+      await ref.read(userRepositoryProvider).incrementListingsCount(activeUid);
+    } catch (_) {
+      // Non-fatal if profile doc is created lazily
+    }
 
     if (mounted) {
       setState(() => _isPublishing = false);
@@ -289,20 +362,23 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                 ),
               ],
 
-              // ── Multi-Photo Preview Placeholder ───────────────────────
-              const _FieldLabel('Item Photos (Up to 5)'),
+              // ── Multi-Photo Picker (Up to 4, compressed <= 300 KB) ────
+              const _FieldLabel('Item Photos (Up to 4)'),
               const SizedBox(height: 8),
               SizedBox(
                 height: 104,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: (_photoUrls.length < 5 ? _photoUrls.length + 1 : 5),
+                  itemCount: _totalPhotosCount < StorageService.maxListingPhotos
+                      ? _totalPhotosCount + 1
+                      : StorageService.maxListingPhotos,
                   separatorBuilder: (context, index) =>
                       const SizedBox(width: 10),
                   itemBuilder: (context, index) {
-                    if (index == _photoUrls.length && _photoUrls.length < 5) {
+                    if (index == _totalPhotosCount &&
+                        _totalPhotosCount < StorageService.maxListingPhotos) {
                       return InkWell(
-                        onTap: _addPhotoPlaceholder,
+                        onTap: _pickOrAddPhoto,
                         borderRadius: BorderRadius.circular(12),
                         child: Container(
                           width: 104,
@@ -336,7 +412,7 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                       );
                     }
 
-                    final url = _photoUrls[index];
+                    final isLocalPicked = index < _pickedBytes.length;
                     return Stack(
                       children: [
                         ClipRRect(
@@ -350,15 +426,29 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                               ),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Image.network(url, fit: BoxFit.cover),
+                            child: isLocalPicked
+                                ? Image.memory(
+                                    _pickedBytes[index],
+                                    fit: BoxFit.cover,
+                                  )
+                                : Image.network(
+                                    _photoUrls[index - _pickedBytes.length],
+                                    fit: BoxFit.cover,
+                                  ),
                           ),
                         ),
                         Positioned(
                           top: 4,
                           right: 4,
                           child: GestureDetector(
-                            onTap: () =>
-                                setState(() => _photoUrls.removeAt(index)),
+                            onTap: () => setState(() {
+                              if (isLocalPicked) {
+                                _pickedFiles.removeAt(index);
+                                _pickedBytes.removeAt(index);
+                              } else {
+                                _photoUrls.removeAt(index - _pickedBytes.length);
+                              }
+                            }),
                             child: Container(
                               padding: const EdgeInsets.all(3),
                               decoration: const BoxDecoration(

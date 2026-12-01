@@ -1,5 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:campus_kart/src/core/services/firebase_runtime.dart';
 
 import 'package:campus_kart/src/features/auth/presentation/screens/login_screen.dart';
 import 'package:campus_kart/src/features/auth/presentation/screens/register_screen.dart';
@@ -21,6 +23,15 @@ abstract final class AppRouter {
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/login',
     debugLogDiagnostics: false,
+    redirect: (context, state) {
+      if (isFirebaseReady &&
+          FirebaseAuth.instance.currentUser != null &&
+          (state.matchedLocation == '/login' ||
+              state.matchedLocation == '/register')) {
+        return '/home';
+      }
+      return null;
+    },
     routes: [
       // ── Standalone auth routes ───────────────────────────────────────────
       GoRoute(

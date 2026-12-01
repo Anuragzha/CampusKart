@@ -73,6 +73,7 @@ class ChatModel {
 
   Map<String, dynamic> toMap() {
     return {
+      'participants': [buyerId, sellerId],
       'buyerId': buyerId,
       'sellerId': sellerId,
       'listingId': listingId,
