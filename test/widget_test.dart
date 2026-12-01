@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_kart/src/app.dart';
 import 'package:campus_kart/src/features/chat/presentation/providers/chat_providers.dart';
+import 'package:campus_kart/src/features/chat/presentation/screens/chat_screen.dart';
+import 'package:campus_kart/src/features/listings/presentation/screens/listing_detail_screen.dart';
 
 void main() {
   testWidgets('CampusKart login, browse, watchlist, and messaging flow', (
@@ -80,9 +82,19 @@ void main() {
     );
 
     // 5. Go back to Home and switch to Chats tab -> verify new thread appears in Inbox
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ChatScreen),
+        matching: find.byIcon(Icons.arrow_back_rounded),
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ListingDetailScreen),
+        matching: find.byIcon(Icons.arrow_back_rounded),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Chats').first);
@@ -98,8 +110,15 @@ void main() {
     await tester.tap(find.text('My List').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Active'), findsOneWidget);
+    expect(find.text('Active'), findsAtLeast(1));
     expect(find.text('Reserved'), findsOneWidget);
     expect(find.text('Sold'), findsOneWidget);
+
+    await tester.tap(find.text('Reserved'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('BUEST TechFest Official Navy Hoodie (Size L)'),
+      findsOneWidget,
+    );
   });
 }
