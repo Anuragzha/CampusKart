@@ -13,6 +13,7 @@ GoogleService-Info.plist
 lib/firebase_options.dart
 firebase-debug.log
 firestore-debug.log
+.firebase/
 
 # Private Documentation (kept local, excluded from GitHub)
 docs/

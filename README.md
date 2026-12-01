@@ -15,8 +15,8 @@ Flutter Client Layer
         │
         ├── Firebase Ecosystem
         │     ├── Firebase Auth             -> Student & Moderator accounts
-        │     ├── Cloud Firestore           -> users, listings, chats/messages, reports, meetup_spots, moderation_logs
-        │     └── Firebase Storage          -> Client-compressed listing images (<= 300 KB, max 1280px)
+        │     ├── Cloud Firestore           -> users, listings (compressed inline images), chats/messages, reports, meetup_spots, moderation_logs
+        │     └── Firebase Hosting          -> Multi-site Web portals (iPhone-framed Student App + Admin Console)
         │
         └── FastAPI AI Microservice (backend/)
               └── Groq LPU Inference        -> Descriptions, smart replies, INR price suggestions, moderation, chat summaries
@@ -38,7 +38,8 @@ Flutter Client Layer
 - **Authentication & Onboarding**: Email/password login, BUEST student registration (with roll number and hostel zone), password reset dialog, auto-created `/users/{uid}` profiles, and an offline **Quick Demo Access** preview mode.
 - **Marketplace Feed & Search**: Responsive multi-column grid (mobile `<600px`, tablet `600–899px`, desktop `>=900px`), live keyword search across titles/descriptions/specs, category pills, and INR (`₹`) price sorting (`Newest`, `Low to High`, `High to Low`).
 - **Listing Lifecycle & Watchlist**: Full `active`, `reserved`, and `sold` status management in **My Listings**, plus persisted Watchlist bookmarks synced to `users/{uid}.favorites`.
-- **AI-Assisted Listing Creation**: Up to 4 photos picked from device and compressed client-side (`<= 300 KB`, max `1280px`) before Firebase Storage upload, AI copy enhancer, INR price range suggester, and automatic contact/phone-number sanitization.
+- **AI-Assisted Listing Creation**: Up to 4 photos picked from device, compressed client-side (`<= 120 KB`, max `800px`), and stored directly in Cloud Firestore as Base64 Data URLs (no paid storage bucket required), alongside AI copy enhancer, INR price range suggester, and automatic contact/phone-number sanitization.
+- **iPhone-Framed Desktop Web View**: On desktop/tablet browsers, the Student Web App renders inside a centered iPhone bezel over a deep `#0B1F3A` backdrop (`PhoneWebFrame`), while staying full-screen on mobile viewports.
 - **Real-Time Buyer–Seller Chat**: 1-to-1 messaging threads (`All`, `Buying`, `Selling`) with unread counters, one-tap AI smart-reply chips, AI deal summary sheet, and an interactive Campus Meetup proposal modal.
 
 ### 2. Admin Moderation Console (`lib/main_admin.dart`)
@@ -119,11 +120,17 @@ flutter pub get
 # Generate lib/firebase_options.dart and android/app/google-services.json
 flutterfire configure --project=<your-firebase-project-id> --platforms=android,web
 
-# Deploy Firestore rules, indexes, and Storage rules
-firebase deploy --only firestore:rules,firestore:indexes,storage --project=<your-firebase-project-id>
+# Deploy Firestore rules, indexes, and Hosting portals
+firebase deploy --only firestore:rules,firestore:indexes,hosting --project=<your-firebase-project-id>
 ```
 
-In the Firebase Console, enable **Authentication -> Email/Password**, create the **Cloud Firestore** `(default)` database, and initialize **Firebase Storage**.
+In the Firebase Console, enable **Authentication -> Email/Password** and create the **Cloud Firestore** `(default)` database.
+
+### Live Web Portals
+
+- **Student App (iPhone-framed Web View)**: `https://campuskart-buest.web.app`
+- **Admin Console**: `https://campuskart-buest-admin.web.app`
+- **FastAPI AI Backend**: `https://campuskart-yf8h.onrender.com`
 
 ### 2. Run the Flutter Apps
 

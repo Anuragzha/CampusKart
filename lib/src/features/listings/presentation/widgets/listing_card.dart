@@ -39,11 +39,10 @@ class ListingCard extends ConsumerWidget {
                   Container(
                     color: AppColors.background,
                     child: listing.photoUrls.isNotEmpty
-                        ? Image.network(
-                            listing.photoUrls.first,
+                        ? SmartListingImage(
+                            source: listing.photoUrls.first,
                             fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                _ImageFallback(category: listing.category),
+                            errorWidget: _ImageFallback(category: listing.category),
                           )
                         : _ImageFallback(category: listing.category),
                   ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:campus_kart/src/core/constants/app_colors.dart';
 import 'package:campus_kart/src/core/utils/responsive.dart';
+import 'package:campus_kart/src/core/widgets/widgets.dart';
 import 'package:campus_kart/src/features/auth/presentation/providers/auth_providers.dart';
 import 'package:campus_kart/src/features/chat/data/chat_model.dart';
 import 'package:campus_kart/src/features/chat/data/message_model.dart';
@@ -347,15 +348,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: chat.listingPhotoUrl.isNotEmpty
-                            ? Image.network(
-                                chat.listingPhotoUrl,
+                            ? SmartListingImage(
+                                source: chat.listingPhotoUrl,
                                 fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) =>
-                                    const Icon(
-                                      Icons.inventory_2_outlined,
-                                      size: 18,
-                                      color: Color(0xFF64748B),
-                                    ),
+                                errorWidget: const Icon(
+                                  Icons.inventory_2_outlined,
+                                  size: 18,
+                                  color: Color(0xFF64748B),
+                                ),
                               )
                             : const Icon(
                                 Icons.inventory_2_outlined,

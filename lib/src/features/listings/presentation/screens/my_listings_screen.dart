@@ -281,17 +281,9 @@ class _MyListingRow extends StatelessWidget {
                 width: 82,
                 height: 82,
                 child: item.photoUrls.isNotEmpty
-                    ? Image.network(
-                        item.photoUrls.first,
+                    ? SmartListingImage(
+                        source: item.photoUrls.first,
                         fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            Container(
-                              color: const Color(0xFFF1F5F9),
-                              child: const Icon(
-                                Icons.image_outlined,
-                                color: Color(0xFF94A3B8),
-                              ),
-                            ),
                       )
                     : Container(
                         color: const Color(0xFFF1F5F9),

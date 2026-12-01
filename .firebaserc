@@ -1,5 +1,17 @@
 {
   "projects": {
     "default": "campuskart-backend"
+  },
+  "targets": {
+    "campuskart-backend": {
+      "hosting": {
+        "user": [
+          "campuskart-buest"
+        ],
+        "admin": [
+          "campuskart-buest-admin"
+        ]
+      }
+    }
   }
 }

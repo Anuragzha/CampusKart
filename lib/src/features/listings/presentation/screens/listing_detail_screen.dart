@@ -486,17 +486,16 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                         onPageChanged: (idx) =>
                             setState(() => _currentImageIndex = idx),
                         itemBuilder: (context, idx) {
-                          return Image.network(
-                            photos[idx],
+                          return SmartListingImage(
+                            source: photos[idx],
                             fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                const Center(
-                                  child: Icon(
-                                    Icons.image_outlined,
-                                    size: 56,
-                                    color: Color(0xFF94A3B8),
-                                  ),
-                                ),
+                            errorWidget: const Center(
+                              child: Icon(
+                                Icons.image_outlined,
+                                size: 56,
+                                color: Color(0xFF94A3B8),
+                              ),
+                            ),
                           );
                         },
                       ),

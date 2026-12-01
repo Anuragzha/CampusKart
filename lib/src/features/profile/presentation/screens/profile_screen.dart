@@ -469,8 +469,8 @@ class ProfileScreen extends ConsumerWidget {
                                 ),
                                 clipBehavior: Clip.antiAlias,
                                 child: item.photoUrls.isNotEmpty
-                                    ? Image.network(
-                                        item.photoUrls.first,
+                                    ? SmartListingImage(
+                                        source: item.photoUrls.first,
                                         fit: BoxFit.cover,
                                       )
                                     : const Icon(Icons.image_outlined),

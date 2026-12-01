@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:campus_kart/src/core/constants/app_colors.dart';
 import 'package:campus_kart/src/core/services/firebase_runtime.dart';
 import 'package:campus_kart/src/core/utils/responsive.dart';
+import 'package:campus_kart/src/core/widgets/widgets.dart';
 import 'package:campus_kart/src/features/auth/presentation/providers/auth_providers.dart';
 import 'package:campus_kart/src/features/listings/data/ai_service.dart';
 import 'package:campus_kart/src/features/listings/data/listing_model.dart';
@@ -216,25 +217,21 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
     final activeName =
         ref.read(currentUserDisplayNameProvider) ?? 'BUEST Student';
     final activeEmail = ref.read(currentUserEmailProvider) ?? '';
-    final isDemo = ref.read(demoModeProvider);
 
     final uploadedUrls = List<String>.from(_photoUrls);
-    if (_pickedFiles.isNotEmpty && isFirebaseReady && !isDemo) {
+    if (_pickedFiles.isNotEmpty) {
       try {
         final storage = ref.read(storageServiceProvider);
-        final remoteUrls = await storage.uploadListingImages(
-          sellerId: activeUid,
-          files: _pickedFiles,
+        final encodedUrls = await storage.encodeListingImagesToDataUrls(
+          _pickedFiles,
         );
-        uploadedUrls.addAll(remoteUrls);
+        uploadedUrls.addAll(encodedUrls);
       } catch (e) {
         if (mounted) {
           setState(() => _isPublishing = false);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                'Photo upload failed ($e). Check Firebase Storage setup.',
-              ),
+              content: Text('Could not process selected photo ($e).'),
               backgroundColor: const Color(0xFFDC2626),
             ),
           );
@@ -431,8 +428,9 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                                     _pickedBytes[index],
                                     fit: BoxFit.cover,
                                   )
-                                : Image.network(
-                                    _photoUrls[index - _pickedBytes.length],
+                                : SmartListingImage(
+                                    source:
+                                        _photoUrls[index - _pickedBytes.length],
                                     fit: BoxFit.cover,
                                   ),
                           ),

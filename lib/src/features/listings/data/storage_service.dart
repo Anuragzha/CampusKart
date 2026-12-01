@@ -1,29 +1,31 @@
-import 'package:firebase_storage/firebase_storage.dart';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 
-/// Handles client-side image picking, <= 300 KB compression (SRS NFR-06),
-/// and Firebase Storage uploads for listing photos.
+/// Handles client-side image picking and compression so listing photos can
+/// be stored directly inside Cloud Firestore documents as Base64 Data URLs
+/// without requiring Firebase Storage billing.
 class StorageService {
-  StorageService({
-    ImagePicker? picker,
-    this.storage,
-  }) : _picker = picker ?? ImagePicker();
+  StorageService({ImagePicker? picker}) : _picker = picker ?? ImagePicker();
 
   final ImagePicker _picker;
-  final FirebaseStorage? storage;
 
   static const int maxListingPhotos = 4;
-  static const int maxBytesPerPhoto = 300 * 1024; // 300 KB per SRS NFR-06
 
-  /// Pick up to [maxRemaining] images from the device gallery.
-  Future<List<XFile>> pickListingImages({int maxRemaining = maxListingPhotos}) async {
+  /// Keeps each compressed JPEG <= 120 KB (~160 KB Base64), so up to 4 photos
+  /// comfortably stay within Cloud Firestore's 1 MiB document size limit.
+  static const int maxBytesPerPhoto = 120 * 1024;
+
+  /// Pick up to [maxRemaining] images from the device gallery / file picker.
+  Future<List<XFile>> pickListingImages({
+    int maxRemaining = maxListingPhotos,
+  }) async {
     if (maxRemaining <= 0) return const [];
     final picked = await _picker.pickMultiImage(
-      maxWidth: 1280,
-      maxHeight: 1280,
-      imageQuality: 80,
+      maxWidth: 800,
+      maxHeight: 800,
+      imageQuality: 70,
       limit: maxRemaining,
     );
     if (picked.length > maxRemaining) {
@@ -32,22 +34,22 @@ class StorageService {
     return picked;
   }
 
-  /// Compress [rawBytes] down to max 1280px width and <= 300 KB JPEG.
+  /// Compress [rawBytes] down to max 800px width and <= 120 KB JPEG.
   Future<Uint8List> compressToLimit(Uint8List rawBytes) async {
     if (rawBytes.lengthInBytes <= maxBytesPerPhoto) {
       return rawBytes;
     }
 
-    for (final quality in const [75, 60, 45, 32]) {
+    for (final quality in const [70, 55, 40, 28]) {
       try {
         final compressed = await FlutterImageCompress.compressWithList(
           rawBytes,
-          minWidth: 1280,
-          minHeight: 1280,
+          minWidth: 800,
+          minHeight: 800,
           quality: quality,
           format: CompressFormat.jpeg,
         );
-        if (compressed.lengthInBytes <= maxBytesPerPhoto || quality == 32) {
+        if (compressed.lengthInBytes <= maxBytesPerPhoto || quality == 28) {
           return compressed;
         }
       } catch (e) {
@@ -58,28 +60,16 @@ class StorageService {
     return rawBytes;
   }
 
-  /// Compresses and uploads [files] to `listings/<sellerId>/...` in Firebase
-  /// Storage and returns their public download URLs.
-  Future<List<String>> uploadListingImages({
-    required String sellerId,
-    required List<XFile> files,
-  }) async {
+  /// Compresses [files] client-side and encodes them into Firestore-ready
+  /// `data:image/jpeg;base64,...` strings.
+  Future<List<String>> encodeListingImagesToDataUrls(List<XFile> files) async {
     if (files.isEmpty) return const [];
-    final storageInstance = storage ?? FirebaseStorage.instance;
-    final urls = <String>[];
-    final batchTs = DateTime.now().millisecondsSinceEpoch;
-
-    for (var i = 0; i < files.length; i++) {
-      final raw = await files[i].readAsBytes();
+    final dataUrls = <String>[];
+    for (final file in files) {
+      final raw = await file.readAsBytes();
       final bytes = await compressToLimit(raw);
-      final ref = storageInstance.ref().child('listings/$sellerId/${batchTs}_$i.jpg');
-      await ref.putData(
-        bytes,
-        SettableMetadata(contentType: 'image/jpeg'),
-      );
-      final url = await ref.getDownloadURL();
-      urls.add(url);
+      dataUrls.add('data:image/jpeg;base64,${base64Encode(bytes)}');
     }
-    return urls;
+    return dataUrls;
   }
 }
