@@ -89,6 +89,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byType(ChatScreen), findsNothing);
+
     await tester.tap(
       find.descendant(
         of: find.byType(ListingDetailScreen),
@@ -96,6 +98,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byType(ListingDetailScreen), findsNothing);
 
     await tester.tap(find.text('Chats').first);
     await tester.pumpAndSettle();

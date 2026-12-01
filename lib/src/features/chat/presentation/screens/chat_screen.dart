@@ -220,7 +220,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         shape: const Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              context.go('/inbox');
+            }
+          },
         ),
         title: Row(
           children: [
