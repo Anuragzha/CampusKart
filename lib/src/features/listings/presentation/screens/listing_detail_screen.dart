@@ -875,9 +875,11 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
         ),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         child: SafeArea(
-          child: ResponsiveContainer(
-            maxWidth: 860,
-            child: isOwnListing
+          child: Center(
+            heightFactor: 1.0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 860),
+              child: isOwnListing
                 ? SizedBox(
                     width: double.infinity,
                     height: 48,
@@ -970,6 +972,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                       ),
                     ],
                   ),
+            ),
           ),
         ),
       ),
