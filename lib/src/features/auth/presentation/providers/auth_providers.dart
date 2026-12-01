@@ -1,18 +1,19 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_kart/src/features/auth/data/auth_repository.dart';
 
 // ── Repository provider ───────────────────────────────────────────────────
 
-/// Provides the [AuthRepository] singleton (Firebase-backed).
+final _sharedMockAuthRepo = MockAuthRepository();
+
+/// Provides the active [AuthRepository] singleton.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return FirebaseAuthRepository();
+  return _sharedMockAuthRepo;
 });
 
 // ── Auth state stream ─────────────────────────────────────────────────────
 
-/// Emits the current Firebase [User] (or null) whenever auth state changes.
-final authStateProvider = StreamProvider<User?>((ref) {
+/// Emits the current [AuthUser] (or null) whenever auth state changes.
+final authStateProvider = StreamProvider<AuthUser?>((ref) {
   return ref.watch(authRepositoryProvider).authStateChanges;
 });
 
@@ -28,7 +29,12 @@ final currentUserIdProvider = Provider<String?>((ref) {
   return ref.watch(authStateProvider).valueOrNull?.uid;
 });
 
-/// The current user's display name, or null.
+/// Active user UID used by demo/mock flows even when deep-linked directly.
+final activeUserIdProvider = Provider<String>((ref) {
+  return ref.watch(currentUserIdProvider) ?? MockAuthRepository.demoStudent.uid;
+});
+
+/// The current user's display name, or fallback demo name.
 final currentUserDisplayNameProvider = Provider<String?>((ref) {
   return ref.watch(authStateProvider).valueOrNull?.displayName;
 });

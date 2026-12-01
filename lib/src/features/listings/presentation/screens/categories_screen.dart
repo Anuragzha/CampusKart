@@ -2,129 +2,108 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:campus_kart/src/core/utils/responsive.dart';
+import 'package:campus_kart/src/features/listings/data/listing_model.dart';
 import 'package:campus_kart/src/features/listings/presentation/providers/listing_providers.dart';
+import 'package:campus_kart/src/features/listings/presentation/widgets/category_filter_bar.dart';
 
 class CategoriesScreen extends ConsumerWidget {
   const CategoriesScreen({super.key});
 
-  static const List<Map<String, dynamic>> _categories = [
-    {'name': 'All', 'color': Color(0xFF2563EB), 'icon': Icons.apps_rounded},
-    {
-      'name': 'Electronics',
-      'color': Color(0xFF8B5CF6),
-      'icon': Icons.devices_rounded,
-    },
-    {
-      'name': 'Books',
-      'color': Color(0xFF3B82F6),
-      'icon': Icons.menu_book_rounded,
-    },
-    {
-      'name': 'Hostel Items',
-      'color': Color(0xFF10B981),
-      'icon': Icons.hotel_rounded,
-    },
-    {
-      'name': 'Clothes',
-      'color': Color(0xFFF97316),
-      'icon': Icons.checkroom_rounded,
-    },
-    {
-      'name': 'Furniture',
-      'color': Color(0xFFEF4444),
-      'icon': Icons.chair_rounded,
-    },
-    {
-      'name': 'Sports & Games',
-      'color': Color(0xFF06B6D4),
-      'icon': Icons.sports_basketball_rounded,
-    },
-    {
-      'name': 'Others',
-      'color': Color(0xFF64748B),
-      'icon': Icons.more_horiz_rounded,
-    },
-  ];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final allListings = ref.watch(allListingsStreamProvider).valueOrNull ?? [];
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        shape: const Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
           onPressed: () => context.pop(),
         ),
-        centerTitle: true,
         title: const Text(
           'Browse Categories',
           style: TextStyle(
             color: Color(0xFF0F172A),
             fontWeight: FontWeight.w800,
-            fontSize: 18,
+            fontSize: 17,
           ),
         ),
       ),
       body: ResponsiveContainer(
-        maxWidth: 820,
+        maxWidth: 860,
         padding: const EdgeInsets.all(20),
         child: GridView.builder(
           physics: const BouncingScrollPhysics(),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: Responsive.getGridColumnCount(context),
-            crossAxisSpacing: 14,
-            mainAxisSpacing: 14,
-            childAspectRatio: 1.15,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 1.08,
           ),
-          itemCount: _categories.length,
+          itemCount: kCampusCategories.length,
           itemBuilder: (context, index) {
-            final cat = _categories[index];
-            final color = cat['color'] as Color;
-            final icon = cat['icon'] as IconData;
-            final name = cat['name'] as String;
+            final cat = kCampusCategories[index];
+            final count = cat.label == 'All'
+                ? allListings
+                      .where((l) => l.status != ListingStatus.sold)
+                      .length
+                : allListings
+                      .where(
+                        (l) =>
+                            l.status != ListingStatus.sold &&
+                            l.category.toLowerCase() == cat.label.toLowerCase(),
+                      )
+                      .length;
 
             return InkWell(
               onTap: () {
-                ref.read(selectedCategoryProvider.notifier).state = name;
+                ref.read(selectedCategoryProvider.notifier).state = cat.label;
                 context.go('/home');
               },
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               child: Container(
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.02),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Container(
-                      width: 52,
-                      height: 52,
+                      width: 46,
+                      height: 46,
                       decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(14),
+                        color: cat.accent.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(icon, color: color, size: 26),
+                      child: Icon(cat.icon, color: cat.accent, size: 24),
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      name,
+                      cat.label,
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
                         color: Color(0xFF0F172A),
                       ),
                       textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '$count ${count == 1 ? 'item' : 'items'}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF64748B),
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),

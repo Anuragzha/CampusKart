@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// Represents a CampusKart user profile stored in Firestore.
+/// Represents a CampusKart user profile stored in Firestore or local mock store.
 class UserModel {
   const UserModel({
     required this.uid,
@@ -10,6 +10,12 @@ class UserModel {
     required this.campusLocation,
     required this.listingsCount,
     required this.joinedAt,
+    this.rollNumber = '23UCS102',
+    this.department = 'BTech CSE',
+    this.semester = '6th Semester',
+    this.isVerified = true,
+    this.dealsCompleted = 0,
+    this.rating = 4.9,
   });
 
   final String uid;
@@ -19,6 +25,12 @@ class UserModel {
   final String campusLocation;
   final int listingsCount;
   final DateTime joinedAt;
+  final String rollNumber;
+  final String department;
+  final String semester;
+  final bool isVerified;
+  final int dealsCompleted;
+  final double rating;
 
   // ── Firestore deserialization ─────────────────────────────────────────────
 
@@ -30,7 +42,17 @@ class UserModel {
       photoUrl: map['photoUrl'] as String? ?? '',
       campusLocation: map['campusLocation'] as String? ?? '',
       listingsCount: (map['listingsCount'] as num?)?.toInt() ?? 0,
-      joinedAt: (map['joinedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      joinedAt: map['joinedAt'] is Timestamp
+          ? (map['joinedAt'] as Timestamp).toDate()
+          : (map['joinedAt'] is DateTime
+                ? map['joinedAt'] as DateTime
+                : DateTime.now()),
+      rollNumber: map['rollNumber'] as String? ?? 'BUEST-ID',
+      department: map['department'] as String? ?? 'BUEST Student',
+      semester: map['semester'] as String? ?? 'Campus Member',
+      isVerified: map['isVerified'] as bool? ?? true,
+      dealsCompleted: (map['dealsCompleted'] as num?)?.toInt() ?? 0,
+      rating: (map['rating'] as num?)?.toDouble() ?? 4.9,
     );
   }
 
@@ -48,6 +70,12 @@ class UserModel {
       'campusLocation': campusLocation,
       'listingsCount': listingsCount,
       'joinedAt': Timestamp.fromDate(joinedAt),
+      'rollNumber': rollNumber,
+      'department': department,
+      'semester': semester,
+      'isVerified': isVerified,
+      'dealsCompleted': dealsCompleted,
+      'rating': rating,
     };
   }
 
@@ -61,6 +89,12 @@ class UserModel {
     String? campusLocation,
     int? listingsCount,
     DateTime? joinedAt,
+    String? rollNumber,
+    String? department,
+    String? semester,
+    bool? isVerified,
+    int? dealsCompleted,
+    double? rating,
   }) {
     return UserModel(
       uid: uid ?? this.uid,
@@ -70,6 +104,12 @@ class UserModel {
       campusLocation: campusLocation ?? this.campusLocation,
       listingsCount: listingsCount ?? this.listingsCount,
       joinedAt: joinedAt ?? this.joinedAt,
+      rollNumber: rollNumber ?? this.rollNumber,
+      department: department ?? this.department,
+      semester: semester ?? this.semester,
+      isVerified: isVerified ?? this.isVerified,
+      dealsCompleted: dealsCompleted ?? this.dealsCompleted,
+      rating: rating ?? this.rating,
     );
   }
 

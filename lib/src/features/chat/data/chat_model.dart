@@ -10,6 +10,12 @@ class ChatModel {
     required this.lastMessage,
     required this.lastTimestamp,
     required this.unreadCounts,
+    this.listingTitle = '',
+    this.listingPrice = 0.0,
+    this.listingPhotoUrl = '',
+    this.buyerName = 'Campus Buyer',
+    this.sellerName = 'Campus Seller',
+    this.meetupSpot = '',
   });
 
   final String chatId;
@@ -19,8 +25,16 @@ class ChatModel {
   final String lastMessage;
   final DateTime lastTimestamp;
 
-  /// Map of uid → unread count. e.g. {'uid_buyer': 2, 'uid_seller': 0}
+  /// Map of uid -> unread count. e.g. {'uid_buyer': 2, 'uid_seller': 0}
   final Map<String, int> unreadCounts;
+
+  /// Optional contextual metadata for rich Inbox & Chat headers.
+  final String listingTitle;
+  final double listingPrice;
+  final String listingPhotoUrl;
+  final String buyerName;
+  final String sellerName;
+  final String meetupSpot;
 
   // ── Firestore deserialization ─────────────────────────────────────────────
 
@@ -31,14 +45,23 @@ class ChatModel {
       sellerId: map['sellerId'] as String? ?? '',
       listingId: map['listingId'] as String? ?? '',
       lastMessage: map['lastMessage'] as String? ?? '',
-      lastTimestamp:
-          (map['lastTimestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      lastTimestamp: map['lastTimestamp'] is Timestamp
+          ? (map['lastTimestamp'] as Timestamp).toDate()
+          : (map['lastTimestamp'] is DateTime
+                ? map['lastTimestamp'] as DateTime
+                : DateTime.now()),
       unreadCounts: Map<String, int>.from(
         (map['unreadCounts'] as Map?)?.map(
               (k, v) => MapEntry(k as String, (v as num).toInt()),
             ) ??
             {},
       ),
+      listingTitle: map['listingTitle'] as String? ?? '',
+      listingPrice: (map['listingPrice'] as num?)?.toDouble() ?? 0.0,
+      listingPhotoUrl: map['listingPhotoUrl'] as String? ?? '',
+      buyerName: map['buyerName'] as String? ?? 'Campus Buyer',
+      sellerName: map['sellerName'] as String? ?? 'Campus Seller',
+      meetupSpot: map['meetupSpot'] as String? ?? '',
     );
   }
 
@@ -56,6 +79,12 @@ class ChatModel {
       'lastMessage': lastMessage,
       'lastTimestamp': Timestamp.fromDate(lastTimestamp),
       'unreadCounts': unreadCounts,
+      'listingTitle': listingTitle,
+      'listingPrice': listingPrice,
+      'listingPhotoUrl': listingPhotoUrl,
+      'buyerName': buyerName,
+      'sellerName': sellerName,
+      'meetupSpot': meetupSpot,
     };
   }
 
@@ -69,6 +98,12 @@ class ChatModel {
     String? lastMessage,
     DateTime? lastTimestamp,
     Map<String, int>? unreadCounts,
+    String? listingTitle,
+    double? listingPrice,
+    String? listingPhotoUrl,
+    String? buyerName,
+    String? sellerName,
+    String? meetupSpot,
   }) {
     return ChatModel(
       chatId: chatId ?? this.chatId,
@@ -78,6 +113,12 @@ class ChatModel {
       lastMessage: lastMessage ?? this.lastMessage,
       lastTimestamp: lastTimestamp ?? this.lastTimestamp,
       unreadCounts: unreadCounts ?? this.unreadCounts,
+      listingTitle: listingTitle ?? this.listingTitle,
+      listingPrice: listingPrice ?? this.listingPrice,
+      listingPhotoUrl: listingPhotoUrl ?? this.listingPhotoUrl,
+      buyerName: buyerName ?? this.buyerName,
+      sellerName: sellerName ?? this.sellerName,
+      meetupSpot: meetupSpot ?? this.meetupSpot,
     );
   }
 
@@ -86,6 +127,9 @@ class ChatModel {
 
   /// Returns the other participant's UID given the current user's [uid].
   String otherUid(String uid) => uid == buyerId ? sellerId : buyerId;
+
+  /// Returns the other participant's display name given the current user's [uid].
+  String otherName(String uid) => uid == buyerId ? sellerName : buyerName;
 
   @override
   String toString() =>

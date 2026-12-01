@@ -1,126 +1,98 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:campus_kart/src/core/constants/app_colors.dart';
+import 'package:campus_kart/src/core/utils/formatters.dart';
+import 'package:campus_kart/src/core/widgets/widgets.dart';
 import 'package:campus_kart/src/features/listings/data/listing_model.dart';
+import 'package:campus_kart/src/features/listings/presentation/providers/listing_providers.dart';
 
-class ListingCard extends StatefulWidget {
-  final ListingModel listing;
+String formatInr(double amount) => AppFormatters.inr(amount);
 
+class ListingCard extends ConsumerWidget {
   const ListingCard({super.key, required this.listing});
 
-  @override
-  State<ListingCard> createState() => _ListingCardState();
-}
-
-class _ListingCardState extends State<ListingCard> {
-  bool _liked = false;
+  final ListingModel listing;
 
   @override
-  Widget build(BuildContext context) {
-    final item = widget.listing;
-    final isNew = item.condition == ListingCondition.newItem;
-    final formattedPrice = item.price >= 1000
-        ? '\$${item.price.toStringAsFixed(0)}'
-        : '\$${item.price.toStringAsFixed(item.price % 1 == 0 ? 0 : 2)}';
+  Widget build(BuildContext context, WidgetRef ref) {
+    final savedIds = ref.watch(watchlistProvider);
+    final isSaved = savedIds.contains(listing.id);
 
     return GestureDetector(
-      onTap: () => context.push('/listing/${item.id}'),
+      onTap: () => context.push('/listing/${listing.id}'),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFF1F5F9), width: 1.2),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border, width: 1),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Image Container with badges ─────────────────────────
+            // ── Image Container with status & watchlist toggle ────────
             Expanded(
-              flex: 12,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
                   Container(
-                    color: const Color(0xFFF8FAFC),
-                    child: Image.network(
-                      item.photoUrls.isNotEmpty
-                          ? item.photoUrls.first
-                          : 'https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=400',
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => Container(
-                        color: const Color(0xFFF1F5F9),
-                        child: const Icon(
-                          Icons.image_outlined,
-                          color: AppColors.textSecondary,
-                          size: 36,
-                        ),
-                      ),
-                    ),
+                    color: AppColors.background,
+                    child: listing.photoUrls.isNotEmpty
+                        ? Image.network(
+                            listing.photoUrls.first,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                _ImageFallback(category: listing.category),
+                          )
+                        : _ImageFallback(category: listing.category),
                   ),
 
-                  // "Featured" badge top-left
-                  if (item.isFeatured)
+                  // Status or Featured Badge (top-left)
+                  if (listing.status != ListingStatus.active)
                     Positioned(
                       top: 8,
                       left: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF59E0B),
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(
-                                0xFFF59E0B,
-                              ).withValues(alpha: 0.3),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: const Text(
-                          'Featured',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
+                      child: StatusBadge(
+                        status: listing.status.label,
+                        compact: true,
+                      ),
+                    )
+                  else if (listing.isFeatured)
+                    const Positioned(
+                      top: 8,
+                      left: 8,
+                      child: StatusBadge(
+                        status: 'Featured',
+                        showDot: false,
+                        compact: true,
                       ),
                     ),
 
-                  // Favorite heart button top-right
+                  // Watchlist heart toggle (top-right)
                   Positioned(
                     top: 6,
                     right: 6,
                     child: Material(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      shape: const CircleBorder(),
+                      color: Colors.white.withValues(alpha: 0.94),
+                      shape: const CircleBorder(
+                        side: BorderSide(color: AppColors.border),
+                      ),
                       child: InkWell(
                         customBorder: const CircleBorder(),
-                        onTap: () => setState(() => _liked = !_liked),
+                        onTap: () => ref
+                            .read(watchlistProvider.notifier)
+                            .toggle(listing.id),
                         child: Padding(
                           padding: const EdgeInsets.all(6),
                           child: Icon(
-                            _liked
-                                ? Icons.favorite
+                            isSaved
+                                ? Icons.favorite_rounded
                                 : Icons.favorite_border_rounded,
-                            size: 18,
-                            color: _liked
-                                ? const Color(0xFFEF4444)
-                                : const Color(0xFF64748B),
+                            size: 16,
+                            color: isSaved
+                                ? AppColors.error
+                                : AppColors.textSecondary,
                           ),
                         ),
                       ),
@@ -130,69 +102,51 @@ class _ListingCardState extends State<ListingCard> {
               ),
             ),
 
-            // ── Item Information ─────────────────────────────────────
+            // ── Item Information ──────────────────────────────────────
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+              padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Title
                   Text(
-                    item.title,
+                    '${listing.category} • ${listing.location}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFF1E293B),
+                      color: AppColors.textMuted,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    listing.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                       height: 1.25,
                     ),
                   ),
-                  const SizedBox(height: 6),
-
-                  // Price & Condition Badge Row
+                  const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      // Price
                       Flexible(
-                        child: Text(
-                          formattedPrice,
-                          style: const TextStyle(
-                            color: Color(0xFF0F172A),
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.2,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        child: PriceText(
+                          amount: listing.price,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-
-                      // Condition pill (Used / New)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isNew
-                              ? AppColors.newBadgeBg
-                              : AppColors.usedBadgeBg,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          isNew ? 'New' : 'Used',
-                          style: TextStyle(
-                            color: isNew
-                                ? AppColors.newBadgeText
-                                : AppColors.usedBadgeText,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                      const SizedBox(width: 6),
+                      ConditionBadge(
+                        condition: listing.condition.label,
+                        compact: true,
                       ),
                     ],
                   ),
@@ -201,6 +155,31 @@ class _ListingCardState extends State<ListingCard> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ImageFallback extends StatelessWidget {
+  const _ImageFallback({required this.category});
+  final String category;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (category.toLowerCase()) {
+      'books' => Icons.menu_book_rounded,
+      'electronics' => Icons.devices_rounded,
+      'lab gear' => Icons.science_outlined,
+      'cycles & sports' => Icons.pedal_bike_rounded,
+      'hostel essentials' => Icons.light_outlined,
+      'clothing' => Icons.checkroom_rounded,
+      'furniture' => Icons.chair_outlined,
+      _ => Icons.inventory_2_outlined,
+    };
+    return Container(
+      color: AppColors.surfaceMuted,
+      child: Center(
+        child: Icon(icon, color: AppColors.textMuted, size: 34),
       ),
     );
   }

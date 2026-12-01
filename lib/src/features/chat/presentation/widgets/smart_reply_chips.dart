@@ -8,11 +8,13 @@ class SmartReplyChips extends StatefulWidget {
     required this.itemTitle,
     required this.itemPrice,
     required this.onReplySelected,
+    this.lastMessage = 'Is this available?',
     this.isSeller = false,
   });
 
   final String itemTitle;
   final double itemPrice;
+  final String lastMessage;
   final bool isSeller;
   final void Function(String reply) onReplySelected;
 
@@ -30,9 +32,19 @@ class _SmartReplyChipsState extends State<SmartReplyChips> {
     _loadReplies();
   }
 
+  @override
+  void didUpdateWidget(covariant SmartReplyChips oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.lastMessage != widget.lastMessage ||
+        oldWidget.itemTitle != widget.itemTitle ||
+        oldWidget.isSeller != widget.isSeller) {
+      _loadReplies();
+    }
+  }
+
   Future<void> _loadReplies() async {
     final replies = await AiService.getSmartReplies(
-      lastMessage: 'Is this available?',
+      lastMessage: widget.lastMessage,
       itemTitle: widget.itemTitle,
       itemPrice: widget.itemPrice,
       isSeller: widget.isSeller,
@@ -52,7 +64,7 @@ class _SmartReplyChipsState extends State<SmartReplyChips> {
     }
 
     return Container(
-      height: 42,
+      height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
@@ -65,23 +77,23 @@ class _SmartReplyChipsState extends State<SmartReplyChips> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(
-                  Icons.auto_awesome,
-                  size: 12,
+                  Icons.auto_awesome_outlined,
+                  size: 13,
                   color: AppColors.primary,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 5),
                 Text(
                   reply,
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
+                    color: Color(0xFF0F172A),
                   ),
                 ),
               ],
             ),
-            backgroundColor: AppColors.primarySurface,
-            side: BorderSide(color: AppColors.primary.withValues(alpha: 0.2)),
+            backgroundColor: Colors.white,
+            side: const BorderSide(color: Color(0xFFE2E8F0)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
             ),

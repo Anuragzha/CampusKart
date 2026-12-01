@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:campus_kart/src/core/constants/app_colors.dart';
 import 'package:campus_kart/src/core/utils/responsive.dart';
+import 'package:campus_kart/src/core/widgets/widgets.dart';
 import 'package:campus_kart/src/features/listings/presentation/providers/listing_providers.dart';
+import 'package:campus_kart/src/features/listings/presentation/widgets/category_filter_bar.dart';
 import 'package:campus_kart/src/features/listings/presentation/widgets/listing_card.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -16,34 +18,71 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final TextEditingController _searchController = TextEditingController();
 
-  static const List<Map<String, dynamic>> _categories = [
-    {'label': 'All', 'icon': Icons.apps_rounded, 'color': Color(0xFF2563EB)},
-    {
-      'label': 'Electronics',
-      'icon': Icons.devices_rounded,
-      'color': Color(0xFF8B5CF6),
-    },
-    {
-      'label': 'Books',
-      'icon': Icons.menu_book_rounded,
-      'color': Color(0xFF3B82F6),
-    },
-    {
-      'label': 'Hostel Items',
-      'icon': Icons.hotel_rounded,
-      'color': Color(0xFF10B981),
-    },
-    {
-      'label': 'Clothes',
-      'icon': Icons.checkroom_rounded,
-      'color': Color(0xFFF97316),
-    },
-  ];
-
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _showSortSheet() {
+    final currentSort = ref.read(sortOrderProvider);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Sort Listings',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ...ListingSortOrder.values.map((order) {
+                  final selected = order == currentSort;
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      selected
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                      color: selected
+                          ? AppColors.primary
+                          : const Color(0xFF94A3B8),
+                    ),
+                    title: Text(
+                      order.label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: const Color(0xFF0F172A),
+                      ),
+                    ),
+                    onTap: () {
+                      ref.read(sortOrderProvider.notifier).state = order;
+                      Navigator.pop(ctx);
+                    },
+                  );
+                }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -51,7 +90,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final listings = ref.watch(visibleListingsProvider);
     final selectedCategory = ref.watch(selectedCategoryProvider);
     final searchQuery = ref.watch(searchQueryProvider);
+    final sortOrder = ref.watch(sortOrderProvider);
+    final watchlistCount = ref.watch(watchlistProvider).length;
     final isDesktop = Responsive.isDesktop(context);
+    final horizontalPadding = Responsive.getScreenPadding(context);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -61,134 +103,71 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: CustomScrollView(
             physics: const BouncingScrollPhysics(),
             slivers: [
-              // ── Mobile App Bar (shown only when not desktop) ─────────
+              // ── Mobile App Bar ───────────────────────────────────────
               if (!isDesktop)
                 SliverAppBar(
                   pinned: true,
                   backgroundColor: Colors.white,
                   elevation: 0,
+                  scrolledUnderElevation: 0,
                   automaticallyImplyLeading: false,
-                  title: Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF3B82F6), AppColors.primary],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.shopping_bag_rounded,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Text(
-                            'CampusKart',
-                            style: TextStyle(
-                              color: Color(0xFF0F172A),
-                              fontWeight: FontWeight.w800,
-                              fontSize: 18,
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          Text(
-                            'BUEST Campus',
-                            style: TextStyle(
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 10,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                  shape: const Border(
+                    bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  title: const CampusBrandLogo(
+                    size: 32,
+                    subtitle: 'BUEST Campus • INR',
+                    wordmarkSize: 17,
                   ),
                   actions: [
-                    Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.notifications_outlined,
-                            color: Color(0xFF0F172A),
-                          ),
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('No new notifications'),
-                                duration: Duration(seconds: 1),
-                              ),
-                            );
-                          },
+                    IconButton(
+                      tooltip: 'Saved Watchlist ($watchlistCount)',
+                      icon: Badge(
+                        isLabelVisible: watchlistCount > 0,
+                        label: Text('$watchlistCount'),
+                        backgroundColor: AppColors.primary,
+                        child: const Icon(
+                          Icons.favorite_border_rounded,
+                          color: Color(0xFF0F172A),
+                          size: 21,
                         ),
-                        Positioned(
-                          top: 12,
-                          right: 14,
-                          child: Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFEF4444),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
+                      onPressed: () => context.go('/profile'),
                     ),
                   ],
                 ),
 
-              // ── Search & Filter Bar ─────────────────────────────────
+              // ── Search & Category Directory Bar ──────────────────────
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: Responsive.getScreenPadding(
-                    context,
-                  ).copyWith(top: 16, bottom: 12),
+                  padding: horizontalPadding.copyWith(top: 16, bottom: 12),
                   child: Row(
                     children: [
-                      // Search TextField matching screenshot
                       Expanded(
                         child: Container(
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: const Color(0xFFE2E8F0),
-                              width: 1.2,
                             ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.02),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
                           ),
                           child: TextField(
                             controller: _searchController,
-                            onChanged: (val) {
-                              ref.read(searchQueryProvider.notifier).state =
-                                  val;
-                            },
+                            onChanged: (val) =>
+                                ref.read(searchQueryProvider.notifier).state =
+                                    val,
                             decoration: InputDecoration(
-                              hintText: 'Search for mouse, laptop, books...',
+                              hintText:
+                                  'Search calculators, textbooks, cycles, laptops...',
                               hintStyle: const TextStyle(
                                 color: Color(0xFF94A3B8),
-                                fontSize: 14,
+                                fontSize: 13,
                               ),
                               prefixIcon: const Icon(
                                 Icons.search_rounded,
                                 color: Color(0xFF64748B),
-                                size: 22,
+                                size: 20,
                               ),
                               suffixIcon: searchQuery.isNotEmpty
                                   ? IconButton(
@@ -200,11 +179,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       onPressed: () {
                                         _searchController.clear();
                                         ref
-                                                .read(
-                                                  searchQueryProvider.notifier,
-                                                )
-                                                .state =
-                                            '';
+                                            .read(searchQueryProvider.notifier)
+                                            .state = '';
                                       },
                                     )
                                   : null,
@@ -212,34 +188,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               enabledBorder: InputBorder.none,
                               focusedBorder: InputBorder.none,
                               contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 14,
+                                horizontal: 14,
+                                vertical: 13,
                               ),
                             ),
                           ),
                         ),
                       ),
-
                       const SizedBox(width: 10),
-
-                      // Filter Icon Button
-                      Container(
-                        height: 48,
-                        width: 48,
-                        decoration: BoxDecoration(
-                          color: AppColors.primarySurface,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: IconButton(
-                          icon: const Icon(
-                            Icons.tune_rounded,
-                            color: AppColors.primary,
-                            size: 20,
+                      Tooltip(
+                        message: 'Browse all categories',
+                        child: InkWell(
+                          onTap: () => context.push('/categories'),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            height: 48,
+                            width: 48,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.tune_rounded,
+                              color: Color(0xFF0F172A),
+                              size: 20,
+                            ),
                           ),
-                          onPressed: () {
-                            // Show quick category picker or modal
-                            context.push('/categories');
-                          },
                         ),
                       ),
                     ],
@@ -247,32 +224,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
 
-              // ── Campus Banner (only shown if not actively searching) ─
+              // ── Editorial BUEST Campus Banner ────────────────────────
               if (searchQuery.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: Responsive.getScreenPadding(
-                      context,
-                    ).copyWith(top: 4, bottom: 16),
+                    padding: horizontalPadding.copyWith(top: 2, bottom: 14),
                     child: Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF1E3A8A), Color(0xFF2563EB)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(18),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(
-                              0xFF2563EB,
-                            ).withValues(alpha: 0.25),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
+                        color: const Color(0xFF0F172A),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFF1E293B)),
                       ),
                       child: Row(
                         children: [
@@ -280,56 +243,53 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.2),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: const Text(
-                                    'BUEST Verified',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
+                                const VerifiedPill(
+                                  label: 'BUEST Campus Verified',
+                                  compact: true,
+                                  onDark: true,
                                 ),
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 10),
                                 const Text(
-                                  'Good Deals\nBetter Community',
+                                  'Trade textbooks, lab kits & hostel gear safely on campus.',
                                   style: TextStyle(
                                     color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 18,
-                                    height: 1.25,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 16,
+                                    height: 1.3,
+                                    letterSpacing: -0.2,
                                   ),
                                 ),
-                                const SizedBox(height: 6),
+                                const SizedBox(height: 4),
                                 const Text(
-                                  'Buy. Sell. Exchange with peers.',
+                                  'Meet at Library or Cafeteria. Pay via UPI or cash after inspection.',
                                   style: TextStyle(
-                                    color: Colors.white70,
+                                    color: Color(0xFF94A3B8),
                                     fontSize: 12,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          Container(
-                            width: 68,
-                            height: 68,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.15),
-                              shape: BoxShape.circle,
+                          const SizedBox(width: 14),
+                          FilledButton(
+                            onPressed: () => context.push('/create-listing'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
                             ),
-                            child: const Icon(
-                              Icons.school_rounded,
-                              color: Colors.white,
-                              size: 38,
+                            child: const Text(
+                              'Sell Item',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],
@@ -338,151 +298,115 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
 
-              // ── Category Selector Chips ─────────────────────────────
+              // ── Category Selector Chips ──────────────────────────────
               SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 44,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: Responsive.getScreenPadding(context),
-                    itemCount: _categories.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(width: 8),
-                    itemBuilder: (context, i) {
-                      final cat = _categories[i];
-                      final label = cat['label'] as String;
-                      final isSelected = selectedCategory == label;
+                child: CategoryFilterBar(
+                  selectedCategory: selectedCategory,
+                  padding: horizontalPadding,
+                  onCategorySelected: (cat) =>
+                      ref.read(selectedCategoryProvider.notifier).state = cat,
+                ),
+              ),
 
-                      return InkWell(
-                        onTap: () {
-                          ref.read(selectedCategoryProvider.notifier).state =
-                              isSelected && label != 'All' ? 'All' : label;
-                        },
-                        borderRadius: BorderRadius.circular(24),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
+              // ── Results Summary Header + Interactive Sort ────────────
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: horizontalPadding.copyWith(top: 18, bottom: 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          searchQuery.isNotEmpty
+                              ? '${listings.length} results for "$searchQuery"'
+                              : (selectedCategory != 'All'
+                                    ? '$selectedCategory (${listings.length})'
+                                    : 'Campus Listings (${listings.length})'),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: _showSortSheet,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
+                            horizontal: 10,
+                            vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: isSelected
-                                ? AppColors.primary
-                                : Colors.white,
-                            borderRadius: BorderRadius.circular(24),
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: isSelected
-                                  ? AppColors.primary
-                                  : const Color(0xFFE2E8F0),
-                              width: 1.2,
+                              color: const Color(0xFFE2E8F0),
                             ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                cat['icon'] as IconData,
-                                size: 16,
-                                color: isSelected
-                                    ? Colors.white
-                                    : (cat['color'] as Color),
+                              const Icon(
+                                Icons.swap_vert_rounded,
+                                size: 15,
+                                color: AppColors.primary,
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 4),
                               Text(
-                                label,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: isSelected
-                                      ? Colors.white
-                                      : const Color(0xFF334155),
+                                sortOrder.label,
+                                style: const TextStyle(
+                                  color: Color(0xFF334155),
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-
-              // ── Results Summary Header ──────────────────────────────
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: Responsive.getScreenPadding(
-                    context,
-                  ).copyWith(top: 20, bottom: 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        searchQuery.isNotEmpty
-                            ? '${listings.length} Results For "$searchQuery"'
-                            : (selectedCategory != 'All'
-                                  ? '$selectedCategory (${listings.length})'
-                                  : 'Featured & Recent (${listings.length})'),
-                        style: const TextStyle(
-                          color: Color(0xFF1E293B),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
-                      ),
-                      Row(
-                        children: const [
-                          Icon(
-                            Icons.swap_vert_rounded,
-                            size: 16,
-                            color: AppColors.primary,
-                          ),
-                          SizedBox(width: 4),
-                          Text(
-                            'Sort By',
-                            style: TextStyle(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
                       ),
                     ],
                   ),
                 ),
               ),
 
-              // ── Responsive Product Grid ─────────────────────────────
+              // ── Responsive Product Grid ──────────────────────────────
               if (listings.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 40),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 48,
+                      horizontal: 24,
+                    ),
                     child: Center(
                       child: Column(
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.search_off_rounded,
-                            size: 48,
-                            color: Colors.grey.shade400,
+                            size: 44,
+                            color: Color(0xFF94A3B8),
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            'No items found matching "$searchQuery"',
+                            searchQuery.isNotEmpty
+                                ? 'No items matching "$searchQuery"'
+                                : 'No listings in $selectedCategory right now',
                             style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 14,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          TextButton(
+                          const SizedBox(height: 10),
+                          OutlinedButton(
                             onPressed: () {
                               _searchController.clear();
                               ref.read(searchQueryProvider.notifier).state = '';
                               ref
-                                      .read(selectedCategoryProvider.notifier)
-                                      .state =
-                                  'All';
+                                  .read(selectedCategoryProvider.notifier)
+                                  .state = 'All';
                             },
                             child: const Text('Reset filters'),
                           ),
@@ -493,19 +417,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 )
               else
                 SliverPadding(
-                  padding: Responsive.getScreenPadding(
-                    context,
-                  ).copyWith(bottom: 80),
+                  padding: horizontalPadding.copyWith(bottom: 84),
                   sliver: SliverGrid(
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: Responsive.getGridColumnCount(context),
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
                       childAspectRatio: 0.72,
                     ),
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      return ListingCard(listing: listings[index]);
-                    }, childCount: listings.length),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => ListingCard(listing: listings[index]),
+                      childCount: listings.length,
+                    ),
                   ),
                 ),
             ],
