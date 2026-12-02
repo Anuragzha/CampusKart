@@ -38,24 +38,35 @@ class ChatModel {
 
   // ── Firestore deserialization ─────────────────────────────────────────────
 
+  static DateTime _parseDateTime(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
+    if (value is String && value.trim().isNotEmpty) {
+      return DateTime.tryParse(value.trim()) ?? DateTime.now();
+    }
+    return DateTime.now();
+  }
+
   factory ChatModel.fromMap(Map<String, dynamic> map, String docId) {
+    final rawUnread = map['unreadCounts'];
+    final parsedUnread = <String, int>{};
+    if (rawUnread is Map) {
+      rawUnread.forEach((k, v) {
+        if (k != null) {
+          parsedUnread[k.toString()] = (v as num?)?.toInt() ?? 0;
+        }
+      });
+    }
+
     return ChatModel(
       chatId: docId,
       buyerId: map['buyerId'] as String? ?? '',
       sellerId: map['sellerId'] as String? ?? '',
       listingId: map['listingId'] as String? ?? '',
       lastMessage: map['lastMessage'] as String? ?? '',
-      lastTimestamp: map['lastTimestamp'] is Timestamp
-          ? (map['lastTimestamp'] as Timestamp).toDate()
-          : (map['lastTimestamp'] is DateTime
-                ? map['lastTimestamp'] as DateTime
-                : DateTime.now()),
-      unreadCounts: Map<String, int>.from(
-        (map['unreadCounts'] as Map?)?.map(
-              (k, v) => MapEntry(k as String, (v as num).toInt()),
-            ) ??
-            {},
-      ),
+      lastTimestamp: _parseDateTime(map['lastTimestamp']),
+      unreadCounts: parsedUnread,
       listingTitle: map['listingTitle'] as String? ?? '',
       listingPrice: (map['listingPrice'] as num?)?.toDouble() ?? 0.0,
       listingPhotoUrl: map['listingPhotoUrl'] as String? ?? '',

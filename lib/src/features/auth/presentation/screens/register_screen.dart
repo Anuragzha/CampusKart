@@ -184,6 +184,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
                       TextFormField(
                         controller: _nameController,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF0F172A),
+                        ),
                         decoration: _decoration(
                           label: 'Full Name',
                           hint: 'Anurag Jha',
@@ -200,6 +204,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           Expanded(
                             child: TextFormField(
                               controller: _rollController,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: Color(0xFF0F172A),
+                              ),
                               decoration: _decoration(
                                 label: 'Roll Number',
                                 hint: '23UCS102',
@@ -224,7 +232,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                       child: Text(
                                         z,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 13),
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: Color(0xFF0F172A),
+                                        ),
                                       ),
                                     ),
                                   )
@@ -243,6 +254,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       TextFormField(
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF0F172A),
+                        ),
                         decoration: _decoration(
                           label: 'BUEST Email',
                           hint: '23ucs102@buest.edu.in',
@@ -261,6 +276,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       TextFormField(
                         controller: _passwordController,
                         obscureText: true,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF0F172A),
+                        ),
                         decoration: _decoration(
                           label: 'Password',
                           hint: 'Minimum 6 characters',
@@ -275,6 +294,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       TextFormField(
                         controller: _confirmController,
                         obscureText: true,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF0F172A),
+                        ),
                         decoration: _decoration(
                           label: 'Confirm Password',
                           hint: 'Re-enter password',

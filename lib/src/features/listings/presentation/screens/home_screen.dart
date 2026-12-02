@@ -154,6 +154,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                           child: TextField(
                             controller: _searchController,
+                            style: const TextStyle(
+                              color: Color(0xFF0F172A),
+                              fontSize: 13.5,
+                            ),
                             onChanged: (val) =>
                                 ref.read(searchQueryProvider.notifier).state =
                                     val,
@@ -161,7 +165,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               hintText:
                                   'Search calculators, textbooks, cycles, laptops...',
                               hintStyle: const TextStyle(
-                                color: Color(0xFF94A3B8),
+                                color: Color(0xFF64748B),
                                 fontSize: 13,
                               ),
                               prefixIcon: const Icon(
@@ -239,17 +243,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                       child: Row(
                         children: [
-                          Expanded(
+                          const Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const VerifiedPill(
+                                VerifiedPill(
                                   label: 'BUEST Campus Verified',
                                   compact: true,
                                   onDark: true,
                                 ),
-                                const SizedBox(height: 10),
-                                const Text(
+                                SizedBox(height: 10),
+                                Text(
                                   'Trade textbooks, lab kits & hostel gear safely on campus.',
                                   style: TextStyle(
                                     color: Colors.white,
@@ -259,8 +263,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     letterSpacing: -0.2,
                                   ),
                                 ),
-                                const SizedBox(height: 4),
-                                const Text(
+                                SizedBox(height: 4),
+                                Text(
                                   'Meet at Library or Cafeteria. Pay via UPI or cash after inspection.',
                                   style: TextStyle(
                                     color: Color(0xFF94A3B8),

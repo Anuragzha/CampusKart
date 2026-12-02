@@ -57,7 +57,12 @@ final chatStreamProvider = StreamProvider.autoDispose
 
 /// Total unread message count across all chats for the current user.
 final totalUnreadCountProvider = Provider.autoDispose<int>((ref) {
-  final uid = ref.watch(activeUserIdProvider);
+  final isDemo = ref.watch(demoModeProvider);
+  final uid = isDemo
+      ? ref.watch(activeUserIdProvider)
+      : ref.watch(currentUserIdProvider);
+  if (uid == null) return 0;
+
   final chatsAsync = ref.watch(inboxStreamProvider);
   return chatsAsync.when(
     data: (chats) =>

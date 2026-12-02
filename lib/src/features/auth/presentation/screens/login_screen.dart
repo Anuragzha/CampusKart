@@ -122,6 +122,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             TextField(
               controller: resetController,
               keyboardType: TextInputType.emailAddress,
+              style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
               decoration: _fieldDecoration(
                 hint: 'you@buest.edu.in',
                 icon: Icons.alternate_email_rounded,
@@ -273,6 +274,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           TextFormField(
                             controller: _emailController,
                             keyboardType: TextInputType.emailAddress,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: Color(0xFF0F172A),
+                            ),
                             decoration: _fieldDecoration(
                               hint: '23ucs102@buest.edu.in',
                               icon: Icons.alternate_email_rounded,
@@ -303,6 +308,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           TextFormField(
                             controller: _passwordController,
                             obscureText: _obscurePassword,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: Color(0xFF0F172A),
+                            ),
                             decoration: _fieldDecoration(
                               hint: 'Minimum 6 characters',
                               icon: Icons.lock_outline_rounded,
@@ -385,8 +394,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                           const SizedBox(height: 16),
 
-                          Row(
-                            children: const [
+                          const Row(
+                            children: [
                               Expanded(child: Divider(color: Color(0xFFE2E8F0))),
                               Padding(
                                 padding: EdgeInsets.symmetric(horizontal: 12),

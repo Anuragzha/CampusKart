@@ -27,10 +27,17 @@ final userProfileStreamProvider = StreamProvider.autoDispose
     });
 
 /// Streams the current active user's own profile.
+/// Returns `null` when signed out in live Firebase mode so Firestore never
+/// fetches mock user documents.
 final currentUserProfileProvider = StreamProvider.autoDispose<UserModel?>((
   ref,
 ) {
-  final uid = ref.watch(activeUserIdProvider);
+  final isDemo = ref.watch(demoModeProvider);
+  final uid = isDemo
+      ? ref.watch(activeUserIdProvider)
+      : ref.watch(currentUserIdProvider);
+  if (uid == null) return Stream.value(null);
+
   final repo = ref.watch(userRepositoryProvider);
   return repo.streamUser(uid);
 });

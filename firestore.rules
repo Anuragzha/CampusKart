@@ -5,56 +5,97 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function userExists() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveAccount() {
+      return isSignedIn() && (
+        !userExists() ||
+        (userData().isSuspended != true && userData().isSuspended != 'true')
+      );
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
     function isModerator() {
-      return isSignedIn() && (
+      return isActiveAccount() && (
         request.auth.token.admin == true ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+        (userExists() && userData().role == 'admin')
       );
     }
 
     match /users/{userId} {
       allow read: if isSignedIn();
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId) || isModerator();
-      allow delete: if isOwner(userId);
+      allow create: if isModerator() || (
+        isOwner(userId) &&
+        request.resource.data.role == 'student' &&
+        request.resource.data.isSuspended != true &&
+        request.resource.data.isSuspended != 'true'
+      );
+      allow update: if isModerator() || (
+        isActiveAccount() &&
+        isOwner(userId) &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.isVerified == resource.data.isVerified &&
+        request.resource.data.isSuspended == resource.data.isSuspended
+      );
+      allow delete: if isOwner(userId) || isModerator();
     }
 
     match /listings/{listingId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() &&
-        request.resource.data.sellerId == request.auth.uid;
-      allow update, delete: if isSignedIn() &&
+      allow read: if isActiveAccount();
+      allow create: if isActiveAccount() &&
+        request.resource.data.sellerId == request.auth.uid &&
+        request.resource.data.photoUrls is list &&
+        request.resource.data.photoUrls.size() <= 4 &&
+        (!('moderationStatus' in request.resource.data) || isModerator());
+      allow update: if isActiveAccount() && (
+        isModerator() ||
+        (
+          resource.data.sellerId == request.auth.uid &&
+          request.resource.data.sellerId == resource.data.sellerId &&
+          request.resource.data.photoUrls is list &&
+          request.resource.data.photoUrls.size() <= 4 &&
+          request.resource.data.get('moderationStatus', null) ==
+            resource.data.get('moderationStatus', null)
+        )
+      );
+      allow delete: if isActiveAccount() &&
         (resource.data.sellerId == request.auth.uid || isModerator());
     }
 
     match /chats/{chatId} {
-      allow read, update, delete: if isSignedIn() &&
+      allow read, update, delete: if isActiveAccount() &&
         request.auth.uid in resource.data.participants;
-      allow create: if isSignedIn() &&
+      allow create: if isActiveAccount() &&
         request.auth.uid in request.resource.data.participants;
 
       match /messages/{messageId} {
-        allow read, create: if isSignedIn() &&
+        allow read, create: if isActiveAccount() &&
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
-        allow update: if isSignedIn() &&
+        allow update: if isActiveAccount() &&
           request.auth.uid == resource.data.senderId;
       }
     }
 
     match /reports/{reportId} {
-      allow create: if isSignedIn() &&
+      allow create: if isActiveAccount() &&
         request.resource.data.reporterId == request.auth.uid;
-      allow read, update: if isModerator() ||
-        (isSignedIn() && resource.data.reporterId == request.auth.uid);
+      allow read: if isModerator() ||
+        (isActiveAccount() && resource.data.reporterId == request.auth.uid);
+      allow update: if isModerator();
     }
 
     match /meetup_spots/{spotId} {
-      allow read: if isSignedIn();
+      allow read: if isActiveAccount();
       allow write: if isModerator();
     }
 

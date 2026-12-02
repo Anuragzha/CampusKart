@@ -100,7 +100,38 @@ class ListingModel {
 
   // ── Firestore deserialization ─────────────────────────────────────────────
 
+  static bool _parseBool(dynamic value, {required bool fallback}) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    if (value is String) {
+      final lower = value.trim().toLowerCase();
+      if (lower == 'true' || lower == '1' || lower == 'yes') return true;
+      if (lower == 'false' || lower == '0' || lower == 'no') return false;
+    }
+    return fallback;
+  }
+
+  static DateTime _parseDateTime(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
+    if (value is String && value.trim().isNotEmpty) {
+      return DateTime.tryParse(value.trim()) ?? DateTime.now();
+    }
+    return DateTime.now();
+  }
+
   factory ListingModel.fromMap(Map<String, dynamic> map, String docId) {
+    final rawSpecs = map['specs'];
+    final parsedSpecs = <String, String>{};
+    if (rawSpecs is Map) {
+      rawSpecs.forEach((k, v) {
+        if (k != null) {
+          parsedSpecs[k.toString()] = v?.toString() ?? '';
+        }
+      });
+    }
+
     return ListingModel(
       id: docId,
       sellerId: map['sellerId'] as String? ?? '',
@@ -111,19 +142,17 @@ class ListingModel {
         map['condition'] as String? ?? 'good',
       ),
       category: map['category'] as String? ?? '',
-      photoUrls: List<String>.from(map['photoUrls'] as List? ?? []),
+      photoUrls: (map['photoUrls'] as List? ?? const [])
+          .whereType<String>()
+          .toList(),
       status: ListingStatus.fromString(map['status'] as String? ?? 'active'),
       location: map['location'] as String? ?? '',
-      createdAt: map['createdAt'] is Timestamp
-          ? (map['createdAt'] as Timestamp).toDate()
-          : (map['createdAt'] is DateTime
-                ? map['createdAt'] as DateTime
-                : DateTime.now()),
-      isFeatured: map['isFeatured'] as bool? ?? false,
-      isNegotiable: map['isNegotiable'] as bool? ?? true,
+      createdAt: _parseDateTime(map['createdAt']),
+      isFeatured: _parseBool(map['isFeatured'], fallback: false),
+      isNegotiable: _parseBool(map['isNegotiable'], fallback: true),
       sellerName: map['sellerName'] as String? ?? 'Student Seller',
       sellerHandle: map['sellerHandle'] as String? ?? '@campus_user',
-      specs: Map<String, String>.from(map['specs'] as Map? ?? {}),
+      specs: parsedSpecs,
     );
   }
 

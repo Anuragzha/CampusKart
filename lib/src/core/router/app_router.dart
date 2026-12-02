@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:campus_kart/src/core/services/firebase_runtime.dart';
+import 'package:campus_kart/src/features/auth/presentation/providers/auth_providers.dart';
 
 import 'package:campus_kart/src/features/auth/presentation/screens/login_screen.dart';
 import 'package:campus_kart/src/features/auth/presentation/screens/register_screen.dart';
@@ -17,22 +19,42 @@ import 'package:campus_kart/src/features/profile/presentation/screens/profile_sc
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
-/// Central router for CampusKart using go_router.
+class _StudentAuthRefresh extends ChangeNotifier {
+  void notify() => notifyListeners();
+}
+
+/// Central router for CampusKart using go_router with live auth session guards.
 abstract final class AppRouter {
-  static final GoRouter router = GoRouter(
-    navigatorKey: _rootNavigatorKey,
-    initialLocation: '/login',
-    debugLogDiagnostics: false,
-    redirect: (context, state) {
-      if (isFirebaseReady &&
-          FirebaseAuth.instance.currentUser != null &&
-          (state.matchedLocation == '/login' ||
-              state.matchedLocation == '/register')) {
-        return '/home';
-      }
-      return null;
-    },
-    routes: [
+  static GoRouter createRouter(Ref ref) {
+    final refreshListenable = _StudentAuthRefresh();
+    ref.listen(authStateProvider, (_, _) => refreshListenable.notify());
+    ref.listen(demoModeProvider, (_, _) => refreshListenable.notify());
+    ref.onDispose(refreshListenable.dispose);
+
+    return GoRouter(
+      navigatorKey: _rootNavigatorKey,
+      initialLocation: '/login',
+      debugLogDiagnostics: false,
+      refreshListenable: refreshListenable,
+      redirect: (context, state) {
+        final isDemo = ref.read(demoModeProvider);
+        final location = state.matchedLocation;
+        final isAuthRoute = location == '/login' || location == '/register';
+
+        if (isFirebaseReady && !isDemo) {
+          final isSignedIn =
+              ref.read(currentUserIdProvider) != null ||
+              FirebaseAuth.instance.currentUser != null;
+          if (!isSignedIn && !isAuthRoute) {
+            return '/login';
+          }
+          if (isSignedIn && isAuthRoute) {
+            return '/home';
+          }
+        }
+        return null;
+      },
+      routes: [
       // ── Standalone auth routes ───────────────────────────────────────────
       GoRoute(
         path: '/login',
@@ -133,5 +155,10 @@ abstract final class AppRouter {
     ],
     errorBuilder: (context, state) =>
         Scaffold(body: Center(child: Text('Page not found: ${state.error}'))),
-  );
+    );
+  }
 }
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  return AppRouter.createRouter(ref);
+});

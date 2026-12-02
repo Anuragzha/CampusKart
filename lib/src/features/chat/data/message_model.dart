@@ -20,13 +20,33 @@ class MessageModel {
 
   // ── Firestore deserialization ─────────────────────────────────────────────
 
+  static DateTime _parseDateTime(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
+    if (value is String && value.trim().isNotEmpty) {
+      return DateTime.tryParse(value.trim()) ?? DateTime.now();
+    }
+    return DateTime.now();
+  }
+
+  static bool _parseBool(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    if (value is String) {
+      final lower = value.trim().toLowerCase();
+      return lower == 'true' || lower == '1';
+    }
+    return false;
+  }
+
   factory MessageModel.fromMap(Map<String, dynamic> map, String docId) {
     return MessageModel(
       messageId: docId,
       senderId: map['senderId'] as String? ?? '',
       text: map['text'] as String? ?? '',
-      timestamp: (map['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      isAiSuggested: map['isAiSuggested'] as bool? ?? false,
+      timestamp: _parseDateTime(map['timestamp']),
+      isAiSuggested: _parseBool(map['isAiSuggested']),
     );
   }
 

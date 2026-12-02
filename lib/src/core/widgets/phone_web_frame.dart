@@ -385,10 +385,10 @@ class _IPhoneStatusBar extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          Row(
+          const Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 '9:41',
                 style: TextStyle(
                   color: Color(0xFF0F172A),
@@ -399,7 +399,7 @@ class _IPhoneStatusBar extends StatelessWidget {
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
-                children: const [
+                children: [
                   Icon(
                     Icons.signal_cellular_alt_rounded,
                     size: 14,

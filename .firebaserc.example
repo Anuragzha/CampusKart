@@ -1,0 +1,18 @@
+{
+  "projects": {
+    "default": "your-firebase-project-id"
+  },
+  "targets": {
+    "your-firebase-project-id": {
+      "hosting": {
+        "user": [
+          "your-user-hosting-site"
+        ],
+        "admin": [
+          "your-admin-hosting-site"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

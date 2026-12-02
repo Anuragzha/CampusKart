@@ -11,6 +11,7 @@ key.properties
 google-services.json
 GoogleService-Info.plist
 lib/firebase_options.dart
+.firebaserc
 firebase-debug.log
 firestore-debug.log
 .firebase/

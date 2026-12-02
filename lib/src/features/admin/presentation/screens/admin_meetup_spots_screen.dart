@@ -344,6 +344,7 @@ class _AddMeetupSpotDialogState extends ConsumerState<_AddMeetupSpotDialog> {
               const SizedBox(height: 14),
               TextField(
                 controller: _nameCtrl,
+                style: const TextStyle(fontSize: 14, color: AdminPalette.ink),
                 decoration: const InputDecoration(
                   labelText: 'Spot Name',
                   hintText: 'e.g. Mechanical Workshop Courtyard',
@@ -352,6 +353,7 @@ class _AddMeetupSpotDialogState extends ConsumerState<_AddMeetupSpotDialog> {
               const SizedBox(height: 10),
               TextField(
                 controller: _zoneCtrl,
+                style: const TextStyle(fontSize: 14, color: AdminPalette.ink),
                 decoration: const InputDecoration(
                   labelText: 'Campus Zone',
                   hintText: 'e.g. Academic Wing • Ground Floor',
@@ -360,6 +362,7 @@ class _AddMeetupSpotDialogState extends ConsumerState<_AddMeetupSpotDialog> {
               const SizedBox(height: 10),
               TextField(
                 controller: _timingsCtrl,
+                style: const TextStyle(fontSize: 14, color: AdminPalette.ink),
                 decoration: const InputDecoration(
                   labelText: 'Allowed Meetup Timings',
                 ),
@@ -368,6 +371,7 @@ class _AddMeetupSpotDialogState extends ConsumerState<_AddMeetupSpotDialog> {
               TextField(
                 controller: _notesCtrl,
                 maxLines: 2,
+                style: const TextStyle(fontSize: 14, color: AdminPalette.ink),
                 decoration: const InputDecoration(
                   labelText: 'Safety Guidelines',
                   hintText: 'Daylight hours only, near guard post.',

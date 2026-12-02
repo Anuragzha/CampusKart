@@ -475,11 +475,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         ),
                         child: TextField(
                           controller: _messageController,
+                          style: const TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontSize: 14,
+                          ),
                           onSubmitted: (_) => _sendMessage(),
                           decoration: const InputDecoration(
                             hintText: 'Write a message (no phone numbers)...',
                             hintStyle: TextStyle(
-                              color: Color(0xFF94A3B8),
+                              color: Color(0xFF64748B),
                               fontSize: 13.5,
                             ),
                             filled: false,

@@ -268,11 +268,11 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                   ),
           ),
           const SizedBox(height: 12),
-          Row(
+          const Row(
             children: [
-              const Expanded(child: Divider(color: AdminPalette.border)),
+              Expanded(child: Divider(color: AdminPalette.border)),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
                   'DEMO WORKSPACE',
                   style: TextStyle(
@@ -283,7 +283,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                   ),
                 ),
               ),
-              const Expanded(child: Divider(color: AdminPalette.border)),
+              Expanded(child: Divider(color: AdminPalette.border)),
             ],
           ),
           const SizedBox(height: 12),
@@ -392,10 +392,10 @@ class _ConsoleIdentityPanel extends StatelessWidget {
             ),
           ],
         ),
-        Column(
+        const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Campus Marketplace Trust & Safety Operations',
               style: TextStyle(
                 color: Colors.white,
@@ -405,8 +405,8 @@ class _ConsoleIdentityPanel extends StatelessWidget {
                 letterSpacing: -0.6,
               ),
             ),
-            const SizedBox(height: 16),
-            const Text(
+            SizedBox(height: 16),
+            Text(
               'Centralized moderation console for BUEST student listings, AI risk screening, dispute resolution, and verified on-campus meetup zones.',
               style: TextStyle(
                 color: AdminPalette.sidebarText,
@@ -414,21 +414,21 @@ class _ConsoleIdentityPanel extends StatelessWidget {
                 height: 1.55,
               ),
             ),
-            const SizedBox(height: 28),
+            SizedBox(height: 28),
             _FeatureLine(
               icon: Icons.psychology_outlined,
               title: 'Automated Risk Screening',
               detail:
                   'Detects embedded phone numbers, off-platform redirects, and prohibited hostel items.',
             ),
-            const SizedBox(height: 14),
+            SizedBox(height: 14),
             _FeatureLine(
               icon: Icons.badge_outlined,
               title: 'Student Roll Verification',
               detail:
                   'Verify BUEST roll numbers (e.g. 23UCS102) and hostel residency before active trading.',
             ),
-            const SizedBox(height: 14),
+            SizedBox(height: 14),
             _FeatureLine(
               icon: Icons.location_on_outlined,
               title: 'Safe Meetup Governance',

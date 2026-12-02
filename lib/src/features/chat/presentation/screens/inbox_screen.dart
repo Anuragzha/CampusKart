@@ -98,12 +98,16 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                         ),
                         child: TextField(
                           controller: _searchController,
+                          style: const TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontSize: 13.5,
+                          ),
                           onChanged: (val) =>
                               setState(() => _searchQuery = val.trim()),
                           decoration: InputDecoration(
                             hintText: 'Search by student, item, or message...',
                             hintStyle: const TextStyle(
-                              color: Color(0xFF94A3B8),
+                              color: Color(0xFF64748B),
                               fontSize: 13,
                             ),
                             prefixIcon: const Icon(
