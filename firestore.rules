@@ -17,7 +17,10 @@ service cloud.firestore {
     function isActiveAccount() {
       return isSignedIn() && (
         !userExists() ||
-        (userData().isSuspended != true && userData().isSuspended != 'true')
+        (
+          userData().get('isSuspended', false) != true &&
+          userData().get('isSuspended', false) != 'true'
+        )
       );
     }
 
@@ -27,8 +30,8 @@ service cloud.firestore {
 
     function isModerator() {
       return isActiveAccount() && (
-        request.auth.token.admin == true ||
-        (userExists() && userData().role == 'admin')
+        request.auth.token.get('admin', false) == true ||
+        (userExists() && userData().get('role', 'student') == 'admin')
       );
     }
 
@@ -36,16 +39,19 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isModerator() || (
         isOwner(userId) &&
-        request.resource.data.role == 'student' &&
-        request.resource.data.isSuspended != true &&
-        request.resource.data.isSuspended != 'true'
+        request.resource.data.get('role', 'student') == 'student' &&
+        request.resource.data.get('isSuspended', false) != true &&
+        request.resource.data.get('isSuspended', false) != 'true'
       );
       allow update: if isModerator() || (
         isActiveAccount() &&
         isOwner(userId) &&
-        request.resource.data.role == resource.data.role &&
-        request.resource.data.isVerified == resource.data.isVerified &&
-        request.resource.data.isSuspended == resource.data.isSuspended
+        request.resource.data.get('role', 'student') ==
+          resource.data.get('role', 'student') &&
+        request.resource.data.get('isVerified', true) ==
+          resource.data.get('isVerified', true) &&
+        request.resource.data.get('isSuspended', false) ==
+          resource.data.get('isSuspended', false)
       );
       allow delete: if isOwner(userId) || isModerator();
     }
