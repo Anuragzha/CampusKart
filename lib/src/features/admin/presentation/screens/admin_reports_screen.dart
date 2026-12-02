@@ -384,6 +384,10 @@ class _ReportTriageDialogState extends ConsumerState<_ReportTriageDialog> {
               TextField(
                 controller: _noteController,
                 maxLines: 2,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: AdminPalette.ink,
+                ),
                 decoration: InputDecoration(
                   hintText:
                       'e.g. Issued warning to seller; reinforced in-app meetup rule.',

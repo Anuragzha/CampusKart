@@ -1,4 +1,10 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:campus_kart/src/core/services/firebase_runtime.dart';
 import 'package:campus_kart/src/features/admin/data/admin_models.dart';
 import 'package:campus_kart/src/features/admin/data/admin_repository.dart';
 
@@ -16,20 +22,142 @@ final adminDataVersionProvider = StateProvider<int>((ref) => 0);
 // ── Admin Auth State ──────────────────────────────────────────────────────
 
 class AdminAuthNotifier extends StateNotifier<AdminSession?> {
-  AdminAuthNotifier() : super(null);
+  AdminAuthNotifier(this._ref) : super(null) {
+    unawaited(restoreSessionIfSignedIn());
+  }
 
-  String? signInWithCredentials({
+  final Ref _ref;
+
+  void _syncAllDataProviders() {
+    if (!mounted) return;
+    _ref.read(moderationQueueProvider.notifier).refreshFromRepository();
+    _ref.read(studentsDirectoryProvider.notifier).refreshFromRepository();
+    _ref.read(reportsProvider.notifier).refreshFromRepository();
+    _ref.read(meetupSpotsProvider.notifier).refreshFromRepository();
+    _ref.read(adminDataVersionProvider.notifier).state++;
+  }
+
+  Future<bool> _hasAdminPrivileges(User user) async {
+    try {
+      final tokenResult = await user.getIdTokenResult();
+      if (tokenResult.claims?['admin'] == true) {
+        return true;
+      }
+    } catch (e) {
+      debugPrint('Token claim check skipped: $e');
+    }
+
+    final userDoc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .get();
+    final role = (userDoc.data()?['role'] as String? ?? '').trim().toLowerCase();
+    return role == 'admin';
+  }
+
+  Future<AdminSession> _buildFirebaseSession(User user) async {
+    Map<String, dynamic>? docData;
+    try {
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      docData = userDoc.data();
+    } catch (_) {}
+
+    final docName = (docData?['displayName'] as String? ?? '').trim();
+    final dept = (docData?['department'] as String? ?? '').trim();
+    return AdminSession(
+      id: user.uid,
+      name: docName.isNotEmpty
+          ? docName
+          : (user.displayName?.trim().isNotEmpty == true
+                ? user.displayName!.trim()
+                : 'Admin Moderator'),
+      email: user.email ?? '',
+      role: 'Admin Moderator',
+      department: dept.isNotEmpty ? dept : 'BUEST Trust & Safety',
+      authenticatedAt: DateTime.now(),
+      isDemo: false,
+    );
+  }
+
+  Future<bool> restoreSessionIfSignedIn() async {
+    if (!isFirebaseReady) return false;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return false;
+
+    try {
+      final isAdmin = await _hasAdminPrivileges(user);
+      if (!isAdmin) return false;
+
+      final repo = _ref.read(adminRepositoryProvider);
+      repo.clearAll();
+      await repo.loadLiveFromFirestore();
+      if (!mounted) return false;
+      state = await _buildFirebaseSession(user);
+      _syncAllDataProviders();
+      return true;
+    } catch (e) {
+      debugPrint('Admin session restore failed: $e');
+      return false;
+    }
+  }
+
+  Future<String?> signInWithCredentials({
     required String email,
     required String password,
-  }) {
+  }) async {
     final trimmedEmail = email.trim().toLowerCase();
     if (trimmedEmail.isEmpty || !trimmedEmail.contains('@')) {
-      return 'Enter a valid BUEST moderator email address.';
+      return 'Enter a valid admin email address.';
     }
-    if (password.trim().length < 4) {
-      return 'Password must be at least 4 characters.';
+    if (password.trim().length < 6) {
+      return 'Password must be at least 6 characters.';
     }
 
+    if (isFirebaseReady) {
+      try {
+        final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: trimmedEmail,
+          password: password,
+        );
+        final user = cred.user;
+        if (user == null) {
+          return 'Authentication succeeded without a Firebase user record.';
+        }
+
+        final isAdmin = await _hasAdminPrivileges(user);
+        if (!isAdmin) {
+          await FirebaseAuth.instance.signOut();
+          return 'Access denied. Account must have role "admin" in Firestore users/${user.uid}.';
+        }
+
+        final repo = _ref.read(adminRepositoryProvider);
+        repo.clearAll();
+        await repo.loadLiveFromFirestore();
+        state = await _buildFirebaseSession(user);
+        _syncAllDataProviders();
+        return null;
+      } on FirebaseAuthException catch (e) {
+        return switch (e.code) {
+          'user-not-found' ||
+          'wrong-password' ||
+          'invalid-credential' => 'Invalid admin email or password.',
+          'invalid-email' => 'Enter a valid email address.',
+          'user-disabled' => 'This admin account has been disabled.',
+          'too-many-requests' =>
+            'Too many failed sign-in attempts. Please wait a minute.',
+          'network-request-failed' =>
+            'Network error connecting to Firebase Auth.',
+          _ => e.message ?? 'Firebase Auth sign-in failed (${e.code}).',
+        };
+      } catch (e) {
+        return 'Failed to load admin console data: $e';
+      }
+    }
+
+    // Offline unit-test fallback when Firebase is not initialized.
     final localPart = trimmedEmail.split('@').first;
     final formattedName = localPart
         .split(RegExp(r'[._-]'))
@@ -37,6 +165,8 @@ class AdminAuthNotifier extends StateNotifier<AdminSession?> {
         .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
         .join(' ');
 
+    final repo = _ref.read(adminRepositoryProvider);
+    repo.loadDemoData();
     state = AdminSession(
       id: 'mod-${trimmedEmail.hashCode.abs()}',
       name: formattedName.isEmpty ? 'BUEST Moderator' : formattedName,
@@ -46,29 +176,50 @@ class AdminAuthNotifier extends StateNotifier<AdminSession?> {
       authenticatedAt: DateTime.now(),
       isDemo: false,
     );
+    _syncAllDataProviders();
     return null;
   }
 
   void signInDemoModerator() {
+    _ref.read(adminRepositoryProvider).loadDemoData();
     state = AdminSession(
       id: 'mod-demo-01',
       name: 'Dr. Vikram Rana',
       email: 'moderator@buest.edu.in',
-      role: 'Senior Moderator',
+      role: 'Senior Moderator (Demo)',
       department: 'BUEST CampusKart Trust & Safety',
       authenticatedAt: DateTime.now(),
       isDemo: true,
     );
+    _syncAllDataProviders();
   }
 
-  void signOut() {
+  Future<void> refreshLive() async {
+    final session = state;
+    if (session == null) return;
+    if (!session.isDemo && isFirebaseReady) {
+      await _ref.read(adminRepositoryProvider).loadLiveFromFirestore();
+    }
+    _syncAllDataProviders();
+  }
+
+  Future<void> signOut() async {
+    if (isFirebaseReady && FirebaseAuth.instance.currentUser != null) {
+      try {
+        await FirebaseAuth.instance.signOut();
+      } catch (e) {
+        debugPrint('Firebase admin signOut warning: $e');
+      }
+    }
+    _ref.read(adminRepositoryProvider).clearAll();
     state = null;
+    _syncAllDataProviders();
   }
 }
 
 final adminAuthProvider =
     StateNotifierProvider<AdminAuthNotifier, AdminSession?>((ref) {
-      return AdminAuthNotifier();
+      return AdminAuthNotifier(ref);
     });
 
 // ── Overview Analytics & Health ───────────────────────────────────────────
@@ -125,6 +276,10 @@ class ModerationQueueNotifier extends StateNotifier<List<ModerationItem>> {
     : super(_ref.read(adminRepositoryProvider).moderationItems);
 
   final Ref _ref;
+
+  void refreshFromRepository() {
+    state = _ref.read(adminRepositoryProvider).moderationItems;
+  }
 
   void _sync() {
     state = _ref.read(adminRepositoryProvider).moderationItems;
@@ -232,14 +387,18 @@ class StudentsNotifier extends StateNotifier<List<StudentAccount>> {
 
   final Ref _ref;
 
-  void toggleVerification(String uid) {
-    _ref.read(adminRepositoryProvider).toggleStudentVerification(uid);
+  void refreshFromRepository() {
+    state = _ref.read(adminRepositoryProvider).students;
+  }
+
+  Future<void> toggleVerification(String uid) async {
+    await _ref.read(adminRepositoryProvider).toggleStudentVerification(uid);
     state = _ref.read(adminRepositoryProvider).students;
     _ref.read(adminDataVersionProvider.notifier).state++;
   }
 
-  void toggleSuspension(String uid) {
-    _ref.read(adminRepositoryProvider).toggleStudentSuspension(uid);
+  Future<void> toggleSuspension(String uid) async {
+    await _ref.read(adminRepositoryProvider).toggleStudentSuspension(uid);
     state = _ref.read(adminRepositoryProvider).students;
     _ref.read(adminDataVersionProvider.notifier).state++;
   }
@@ -305,12 +464,16 @@ class ReportsNotifier extends StateNotifier<List<CampusReport>> {
 
   final Ref _ref;
 
-  void updateStatus({
+  void refreshFromRepository() {
+    state = _ref.read(adminRepositoryProvider).reports;
+  }
+
+  Future<void> updateStatus({
     required String reportId,
     required ReportStatus status,
     String? resolutionNote,
-  }) {
-    _ref
+  }) async {
+    await _ref
         .read(adminRepositoryProvider)
         .updateReportStatus(
           reportId: reportId,
@@ -358,6 +521,10 @@ class MeetupSpotsNotifier extends StateNotifier<List<MeetupSpot>> {
 
   final Ref _ref;
 
+  void refreshFromRepository() {
+    state = _ref.read(adminRepositoryProvider).meetupSpots;
+  }
+
   Future<void> syncFromBackend() async {
     final synced = await _ref
         .read(adminRepositoryProvider)
@@ -365,20 +532,20 @@ class MeetupSpotsNotifier extends StateNotifier<List<MeetupSpot>> {
     state = synced;
   }
 
-  void toggleSpot(String spotId) {
-    _ref.read(adminRepositoryProvider).toggleMeetupSpot(spotId);
+  Future<void> toggleSpot(String spotId) async {
+    await _ref.read(adminRepositoryProvider).toggleMeetupSpot(spotId);
     state = _ref.read(adminRepositoryProvider).meetupSpots;
     _ref.read(adminDataVersionProvider.notifier).state++;
   }
 
-  void addSpot({
+  Future<void> addSpot({
     required String name,
     required String zone,
     required String timings,
     required String safetyNotes,
     required bool isCctvCovered,
-  }) {
-    _ref
+  }) async {
+    await _ref
         .read(adminRepositoryProvider)
         .addMeetupSpot(
           name: name,

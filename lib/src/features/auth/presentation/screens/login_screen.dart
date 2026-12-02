@@ -49,11 +49,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             password: _passwordController.text,
           );
       if (authUser != null && isFirebaseReady) {
-        await ref.read(userRepositoryProvider).ensureUserProfile(
+        final userRepo = ref.read(userRepositoryProvider);
+        await userRepo.ensureUserProfile(
               uid: authUser.uid,
               email: authUser.email,
               displayName: authUser.displayName,
             );
+        final profile = await userRepo.getUserById(authUser.uid);
+        if (profile != null && profile.isSuspended) {
+          await ref.read(authRepositoryProvider).signOut();
+          if (mounted) {
+            setState(() {
+              _errorMessage =
+                  'This account has been suspended by a CampusKart moderator.';
+              _isLoading = false;
+            });
+          }
+          return;
+        }
       }
       if (mounted) context.go('/home');
     } on FormatException catch (e) {

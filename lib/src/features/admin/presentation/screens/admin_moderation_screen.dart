@@ -631,16 +631,25 @@ class _ModerationReviewDialogState
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: AdminPalette.textMuted,
+                              color: AdminPalette.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Text(
-                            listing.description,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              height: 1.45,
-                              color: AdminPalette.ink,
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AdminPalette.surface,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: AdminPalette.border),
+                            ),
+                            child: Text(
+                              listing.description,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                height: 1.5,
+                                color: AdminPalette.ink,
+                              ),
                             ),
                           ),
                           if (item.risk.sanitizedDescription !=
@@ -655,12 +664,25 @@ class _ModerationReviewDialogState
                               ),
                             ),
                             const SizedBox(height: 4),
-                            Text(
-                              item.risk.sanitizedDescription,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                height: 1.45,
-                                color: AdminPalette.textSecondary,
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AdminPalette.surface,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: AdminPalette.emerald.withValues(
+                                    alpha: 0.35,
+                                  ),
+                                ),
+                              ),
+                              child: Text(
+                                item.risk.sanitizedDescription,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  height: 1.5,
+                                  color: AdminPalette.ink,
+                                ),
                               ),
                             ),
                           ],
@@ -720,6 +742,10 @@ class _ModerationReviewDialogState
                     TextField(
                       controller: _noteController,
                       maxLines: 2,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        color: AdminPalette.ink,
+                      ),
                       decoration: InputDecoration(
                         hintText:
                             'e.g. Sanitized phone number / Violates hostel wattage rules',

@@ -671,9 +671,9 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                                   ? null
                                   : TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 13.5,
-                                color: Color(0xFF475569),
-                                height: 1.55,
+                                fontSize: 14,
+                                color: Color(0xFF1E293B),
+                                height: 1.6,
                               ),
                             ),
                             if (item.description.length > 130) ...[

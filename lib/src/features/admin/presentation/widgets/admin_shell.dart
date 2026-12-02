@@ -147,15 +147,16 @@ class AdminShell extends ConsumerWidget {
           actions: [
             IconButton(
               tooltip: 'Refresh analytics & health',
-              onPressed: () =>
-                  ref.read(adminDataVersionProvider.notifier).state++,
+              onPressed: () async {
+                await ref.read(adminAuthProvider.notifier).refreshLive();
+              },
               icon: const Icon(Icons.refresh_rounded, color: Colors.white),
             ),
             IconButton(
               tooltip: 'Sign out',
-              onPressed: () {
-                ref.read(adminAuthProvider.notifier).signOut();
-                context.go('/admin/login');
+              onPressed: () async {
+                await ref.read(adminAuthProvider.notifier).signOut();
+                if (context.mounted) context.go('/admin/login');
               },
               icon: const Icon(Icons.logout_rounded, color: Colors.white),
             ),
@@ -400,9 +401,11 @@ class AdminShell extends ConsumerWidget {
                             ),
                             IconButton(
                               tooltip: 'Sign out',
-                              onPressed: () {
-                                ref.read(adminAuthProvider.notifier).signOut();
-                                context.go('/admin/login');
+                              onPressed: () async {
+                                await ref
+                                    .read(adminAuthProvider.notifier)
+                                    .signOut();
+                                if (context.mounted) context.go('/admin/login');
                               },
                               icon: const Icon(
                                 Icons.logout_rounded,
@@ -414,9 +417,11 @@ class AdminShell extends ConsumerWidget {
                         )
                       : IconButton(
                           tooltip: 'Sign out',
-                          onPressed: () {
-                            ref.read(adminAuthProvider.notifier).signOut();
-                            context.go('/admin/login');
+                          onPressed: () async {
+                            await ref
+                                .read(adminAuthProvider.notifier)
+                                .signOut();
+                            if (context.mounted) context.go('/admin/login');
                           },
                           icon: const Icon(
                             Icons.logout_rounded,
@@ -491,9 +496,16 @@ class AdminShell extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
+                      if (session?.isDemo == true)
+                        AdminStatusPill.warning('Demo Showcase Data')
+                      else
+                        AdminStatusPill.info('Live Firestore Data'),
+                      const SizedBox(width: 8),
                       OutlinedButton.icon(
-                        onPressed: () {
-                          ref.read(adminDataVersionProvider.notifier).state++;
+                        onPressed: () async {
+                          await ref
+                              .read(adminAuthProvider.notifier)
+                              .refreshLive();
                         },
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AdminPalette.ink,

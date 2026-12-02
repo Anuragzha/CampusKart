@@ -474,6 +474,11 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
               const SizedBox(height: 6),
               TextFormField(
                 controller: _titleController,
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
                 decoration: _inputDecoration(
                   'e.g. Casio fx-991EX Calculator, B.S. Grewal, Hero Cycle',
                 ),
@@ -488,8 +493,12 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A),
+                  color: const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFFBFDBFE),
+                    width: 1.2,
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -499,12 +508,12 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1E293B),
+                            color: const Color(0xFFDBEAFE),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: const Icon(
                             Icons.auto_awesome_outlined,
-                            color: Color(0xFF60A5FA),
+                            color: AppColors.primary,
                             size: 18,
                           ),
                         ),
@@ -516,16 +525,16 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                               Text(
                                 'CampusKart AI Assist',
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: Color(0xFF0F172A),
                                   fontWeight: FontWeight.w700,
-                                  fontSize: 13,
+                                  fontSize: 13.5,
                                 ),
                               ),
                               Text(
                                 'Enhance copy, estimate INR price, and check campus policy',
                                 style: TextStyle(
-                                  color: Color(0xFF94A3B8),
-                                  fontSize: 11,
+                                  color: Color(0xFF334155),
+                                  fontSize: 11.5,
                                 ),
                               ),
                             ],
@@ -545,24 +554,26 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                                     height: 14,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: Colors.white,
+                                      color: AppColors.primary,
                                     ),
                                   )
                                 : const Icon(
                                     Icons.edit_note_rounded,
                                     size: 16,
-                                    color: Colors.white,
+                                    color: Color(0xFF0F172A),
                                   ),
                             label: const Text(
                               'Enhance Copy',
                               style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
+                                color: Color(0xFF0F172A),
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                             style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: Color(0xFF334155)),
+                              backgroundColor: Colors.white,
+                              foregroundColor: const Color(0xFF0F172A),
+                              side: const BorderSide(color: Color(0xFFCBD5E1)),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
@@ -591,12 +602,16 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                             label: const Text(
                               'Suggest Price',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              disabledBackgroundColor: AppColors.primary
+                                  .withValues(alpha: 0.72),
+                              disabledForegroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
@@ -608,10 +623,11 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                     if (_priceSuggestion != null) ...[
                       const SizedBox(height: 12),
                       Container(
-                        padding: const EdgeInsets.all(10),
+                        padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1E293B),
+                          color: Colors.white,
                           borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFBFDBFE)),
                         ),
                         child: Row(
                           children: [
@@ -622,17 +638,18 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                                   Text(
                                     'Suggested: ${formatInr(_priceSuggestion!.recommendedInr)} (Range ${formatInr(_priceSuggestion!.minInr)} - ${formatInr(_priceSuggestion!.maxInr)})',
                                     style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
+                                      color: Color(0xFF0F172A),
+                                      fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: 3),
                                   Text(
                                     _priceSuggestion!.rationale,
                                     style: const TextStyle(
-                                      color: Color(0xFF94A3B8),
-                                      fontSize: 11,
+                                      color: Color(0xFF334155),
+                                      fontSize: 11.5,
+                                      height: 1.4,
                                     ),
                                   ),
                                 ],
@@ -648,7 +665,7 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                               child: const Text(
                                 'Apply',
                                 style: TextStyle(
-                                  color: Color(0xFF60A5FA),
+                                  color: AppColors.primary,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -669,6 +686,11 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
               TextFormField(
                 controller: _descController,
                 maxLines: 4,
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 14,
+                  height: 1.5,
+                ),
                 decoration: _inputDecoration(
                   'Condition, accessories, usage duration. Phone numbers are masked automatically.',
                 ),
@@ -726,7 +748,10 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                                   child: Text(
                                     c,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 13),
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      color: Color(0xFF0F172A),
+                                    ),
                                   ),
                                 ),
                               )
@@ -756,7 +781,10 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                                   value: c,
                                   child: Text(
                                     c,
-                                    style: const TextStyle(fontSize: 13),
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      color: Color(0xFF0F172A),
+                                    ),
                                   ),
                                 ),
                               )
@@ -786,7 +814,10 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                         value: s.name,
                         child: Text(
                           '${s.name} (${s.timing})',
-                          style: const TextStyle(fontSize: 13),
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                       ),
                     )
@@ -808,6 +839,11 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                     child: TextFormField(
                       controller: _priceController,
                       keyboardType: TextInputType.number,
+                      style: const TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                       decoration: _inputDecoration('e.g. 950'),
                       validator: (v) {
                         final parsed = double.tryParse(v?.trim() ?? '');
@@ -893,7 +929,7 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
   InputDecoration _inputDecoration(String hint) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+      hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
       filled: true,
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),

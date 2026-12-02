@@ -14,6 +14,7 @@ class UserModel {
     this.department = 'BTech CSE',
     this.semester = '6th Semester',
     this.isVerified = true,
+    this.isSuspended = false,
     this.dealsCompleted = 0,
     this.rating = 4.9,
     this.favorites = const [],
@@ -31,12 +32,24 @@ class UserModel {
   final String department;
   final String semester;
   final bool isVerified;
+  final bool isSuspended;
   final int dealsCompleted;
   final double rating;
   final List<String> favorites;
   final String role;
 
   // ── Firestore deserialization ─────────────────────────────────────────────
+
+  static bool _parseBool(dynamic value, {required bool fallback}) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    if (value is String) {
+      final lower = value.trim().toLowerCase();
+      if (lower == 'true' || lower == '1' || lower == 'yes') return true;
+      if (lower == 'false' || lower == '0' || lower == 'no') return false;
+    }
+    return fallback;
+  }
 
   factory UserModel.fromMap(Map<String, dynamic> map, String docId) {
     return UserModel(
@@ -54,11 +67,12 @@ class UserModel {
       rollNumber: map['rollNumber'] as String? ?? 'BUEST-ID',
       department: map['department'] as String? ?? 'BUEST Student',
       semester: map['semester'] as String? ?? 'Campus Member',
-      isVerified: map['isVerified'] as bool? ?? true,
+      isVerified: _parseBool(map['isVerified'], fallback: true),
+      isSuspended: _parseBool(map['isSuspended'], fallback: false),
       dealsCompleted: (map['dealsCompleted'] as num?)?.toInt() ?? 0,
       rating: (map['rating'] as num?)?.toDouble() ?? 4.9,
       favorites: List<String>.from(map['favorites'] as List? ?? const []),
-      role: map['role'] as String? ?? 'student',
+      role: (map['role'] as String? ?? 'student').trim(),
     );
   }
 
@@ -80,6 +94,7 @@ class UserModel {
       'department': department,
       'semester': semester,
       'isVerified': isVerified,
+      'isSuspended': isSuspended,
       'dealsCompleted': dealsCompleted,
       'rating': rating,
       'favorites': favorites,
@@ -101,6 +116,7 @@ class UserModel {
     String? department,
     String? semester,
     bool? isVerified,
+    bool? isSuspended,
     int? dealsCompleted,
     double? rating,
     List<String>? favorites,
@@ -118,6 +134,7 @@ class UserModel {
       department: department ?? this.department,
       semester: semester ?? this.semester,
       isVerified: isVerified ?? this.isVerified,
+      isSuspended: isSuspended ?? this.isSuspended,
       dealsCompleted: dealsCompleted ?? this.dealsCompleted,
       rating: rating ?? this.rating,
       favorites: favorites ?? this.favorites,

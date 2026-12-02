@@ -17,9 +17,7 @@ class AdminRepository {
     : _httpClient = httpClient ?? http.Client(),
       _adminApiKey =
           adminApiKey ??
-          const String.fromEnvironment('CAMPUSKART_ADMIN_KEY') {
-    _seedInitialData();
-  }
+          const String.fromEnvironment('CAMPUSKART_ADMIN_KEY');
 
   final http.Client _httpClient;
   final String _adminApiKey;
@@ -30,15 +28,52 @@ class AdminRepository {
   final List<CampusReport> _reports = [];
   final List<MeetupSpot> _meetupSpots = [];
   final List<AdminActivityItem> _recentActivity = [];
+  final Map<String, int> _categoryBreakdown = {};
 
-  int _baseActiveListingsCount = 46;
-  final int _completedDealsCount = 128;
-  final double _completedVolumeInr = 284650.0;
+  bool _isDemoMode = false;
+  bool get isDemoMode => _isDemoMode;
+
+  int _baseActiveListingsCount = 0;
+  int _completedDealsCount = 0;
+  double _completedVolumeInr = 0.0;
 
   Map<String, String> get _adminHeaders => {
     'Content-Type': 'application/json',
     if (_adminApiKey.trim().isNotEmpty) 'X-Admin-Key': _adminApiKey.trim(),
   };
+
+  /// Clears all loaded moderation, student, report, and meetup spot data.
+  void clearAll() {
+    _isDemoMode = false;
+    _moderationQueue.clear();
+    _auditLogs.clear();
+    _students.clear();
+    _reports.clear();
+    _meetupSpots.clear();
+    _recentActivity.clear();
+    _categoryBreakdown.clear();
+    _baseActiveListingsCount = 0;
+    _completedDealsCount = 0;
+    _completedVolumeInr = 0.0;
+  }
+
+  /// Populates realistic BUEST showcase data ONLY for Quick Demo Admin Entry.
+  void loadDemoData() {
+    clearAll();
+    _isDemoMode = true;
+    _baseActiveListingsCount = 46;
+    _completedDealsCount = 128;
+    _completedVolumeInr = 284650.0;
+    _categoryBreakdown.addAll(const {
+      'Books': 16,
+      'Electronics': 14,
+      'Lab Gear': 8,
+      'Cycles & Transport': 5,
+      'Hostel Essentials': 6,
+      'Furniture': 3,
+    });
+    _seedInitialData();
+  }
 
   // ── Seed realistic BUEST campus data (INR, zero emojis) ──────────────────
 
@@ -644,7 +679,29 @@ class AdminRepository {
   }
 
   Future<AdminAnalyticsSummary> fetchOverviewAnalytics() async {
-    await syncFromFirestore();
+    if (!_isDemoMode && isFirebaseReady) {
+      await loadLiveFromFirestore();
+      final flaggedCount = _moderationQueue
+          .where((item) => item.needsAction)
+          .length;
+      final pendingReports = _reports.where((r) => r.isPending).length;
+      final verifiedStudents = _students
+          .where((s) => s.isVerified && !s.isSuspended)
+          .length;
+
+      return AdminAnalyticsSummary(
+        totalActiveListings: _baseActiveListingsCount,
+        flaggedQueueCount: flaggedCount,
+        pendingReportsCount: pendingReports,
+        completedDealsCount: _completedDealsCount,
+        completedVolumeInr: _completedVolumeInr,
+        verifiedStudentsCount: verifiedStudents,
+        totalStudentsCount: _students.length,
+        categoryBreakdown: Map<String, int>.from(_categoryBreakdown),
+        fromBackend: true,
+      );
+    }
+
     final flaggedCount = _moderationQueue
         .where((item) => item.needsAction)
         .length;
@@ -890,14 +947,15 @@ class AdminRepository {
         moderatorNote: note.isEmpty ? targetStatus.label : note,
       );
 
-      if (isFirebaseReady) {
-        unawaited(_syncModerationToFirestore(
+      var firestoreSynced = false;
+      if (!_isDemoMode && isFirebaseReady) {
+        firestoreSynced = await _syncModerationToFirestore(
           listingId: listingId,
           targetStatus: targetStatus,
           updatedDescription: updatedListing.description,
           moderatorName: moderatorName,
           note: safeReason,
-        ));
+        );
       }
 
     final entry = AuditLogEntry(
@@ -913,7 +971,7 @@ class AdminRepository {
       moderatorName: moderatorName,
       note: note.isEmpty ? 'Decision: ${targetStatus.label}' : note,
       timestamp: DateTime.now(),
-      syncedToBackend: synced,
+      syncedToBackend: synced || firestoreSynced,
     );
     _auditLogs.insert(0, entry);
 
@@ -933,7 +991,7 @@ class AdminRepository {
 
   // ── Student Directory Actions ─────────────────────────────────────────────
 
-  void toggleStudentVerification(String uid) {
+  Future<void> toggleStudentVerification(String uid) async {
     final idx = _students.indexWhere((s) => s.user.uid == uid);
     if (idx == -1) return;
     final current = _students[idx];
@@ -951,9 +1009,15 @@ class AdminRepository {
         timestamp: DateTime.now(),
       ),
     );
+
+    if (!_isDemoMode && isFirebaseReady) {
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        'isVerified': nextVerified,
+      });
+    }
   }
 
-  void toggleStudentSuspension(String uid) {
+  Future<void> toggleStudentSuspension(String uid) async {
     final idx = _students.indexWhere((s) => s.user.uid == uid);
     if (idx == -1) return;
     final current = _students[idx];
@@ -971,21 +1035,28 @@ class AdminRepository {
         timestamp: DateTime.now(),
       ),
     );
+
+    if (!_isDemoMode && isFirebaseReady) {
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        'isSuspended': nextSuspended,
+      });
+    }
   }
 
   // ── Reports Actions ───────────────────────────────────────────────────────
 
-  void updateReportStatus({
+  Future<void> updateReportStatus({
     required String reportId,
     required ReportStatus status,
     String? resolutionNote,
-  }) {
+  }) async {
     final idx = _reports.indexWhere((r) => r.id == reportId);
     if (idx == -1) return;
     final current = _reports[idx];
+    final effectiveNote = resolutionNote ?? current.resolutionNote;
     _reports[idx] = current.copyWith(
       status: status,
-      resolutionNote: resolutionNote ?? current.resolutionNote,
+      resolutionNote: effectiveNote,
     );
     _recentActivity.insert(
       0,
@@ -997,11 +1068,24 @@ class AdminRepository {
         timestamp: DateTime.now(),
       ),
     );
+
+    if (!_isDemoMode && isFirebaseReady) {
+      await FirebaseFirestore.instance.collection('reports').doc(reportId).update({
+        'status': status.name,
+        'resolutionNote': ?effectiveNote,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
   }
 
   // ── Meetup Spots Actions ──────────────────────────────────────────────────
 
   Future<List<MeetupSpot>> syncMeetupSpotsFromBackend() async {
+    if (!_isDemoMode && isFirebaseReady) {
+      await _loadMeetupSpotsFromFirestore();
+      return meetupSpots;
+    }
+
     try {
       final response = await _httpClient
           .get(Uri.parse('${AiService.baseUrl}/api/v1/campus/meetup-spots'))
@@ -1038,30 +1122,38 @@ class AdminRepository {
     return meetupSpots;
   }
 
-  void toggleMeetupSpot(String spotId) {
+  Future<void> toggleMeetupSpot(String spotId) async {
     final idx = _meetupSpots.indexWhere((s) => s.id == spotId);
     if (idx == -1) return;
     final current = _meetupSpots[idx];
-    _meetupSpots[idx] = current.copyWith(isActive: !current.isActive);
+    final nextActive = !current.isActive;
+    _meetupSpots[idx] = current.copyWith(isActive: nextActive);
     _recentActivity.insert(
       0,
       AdminActivityItem(
         id: 'act-${DateTime.now().millisecondsSinceEpoch}',
-        title: '${current.name} ${!current.isActive ? "activated" : "paused"}',
+        title: '${current.name} ${nextActive ? "activated" : "paused"}',
         subtitle: 'Safe meetup zone updated by moderator',
         category: ActivityCategory.system,
         timestamp: DateTime.now(),
       ),
     );
+
+    if (!_isDemoMode && isFirebaseReady) {
+      await FirebaseFirestore.instance
+          .collection('meetup_spots')
+          .doc(spotId)
+          .update({'is_active': nextActive});
+    }
   }
 
-  void addMeetupSpot({
+  Future<void> addMeetupSpot({
     required String name,
     required String zone,
     required String timings,
     required String safetyNotes,
     required bool isCctvCovered,
-  }) {
+  }) async {
     final spot = MeetupSpot(
       id: 'spot-${DateTime.now().millisecondsSinceEpoch}',
       name: name.trim(),
@@ -1083,11 +1175,29 @@ class AdminRepository {
         timestamp: DateTime.now(),
       ),
     );
+
+    if (!_isDemoMode && isFirebaseReady) {
+      await FirebaseFirestore.instance
+          .collection('meetup_spots')
+          .doc(spot.id)
+          .set(_meetupSpotToMap(spot));
+    }
   }
+
+  Map<String, dynamic> _meetupSpotToMap(MeetupSpot spot) => {
+    'id': spot.id,
+    'name': spot.name,
+    'zone': spot.zone,
+    'timings': spot.timings,
+    'safety_notes': spot.safetyNotes,
+    'is_active': spot.isActive,
+    'is_cctv_covered': spot.isCctvCovered,
+    'deals_completed': spot.dealsCompleted,
+  };
 
   // ── Firestore Live Sync Helpers ───────────────────────────────────────────
 
-  Future<void> _syncModerationToFirestore({
+  Future<bool> _syncModerationToFirestore({
     required String listingId,
     required ModerationStatus targetStatus,
     required String updatedDescription,
@@ -1100,11 +1210,21 @@ class AdminRepository {
       final snap = await listingRef.get();
       if (snap.exists) {
         if (targetStatus == ModerationStatus.removed) {
-          await listingRef.update({'status': ListingStatus.sold.name});
+          await listingRef.update({
+            'status': ListingStatus.sold.name,
+            'moderationStatus': targetStatus.name,
+            'moderationNote': note,
+            'moderatedBy': moderatorName,
+            'moderatedAt': FieldValue.serverTimestamp(),
+          });
         } else {
           await listingRef.update({
             'status': ListingStatus.active.name,
             'description': updatedDescription,
+            'moderationStatus': targetStatus.name,
+            'moderationNote': note,
+            'moderatedBy': moderatorName,
+            'moderatedAt': FieldValue.serverTimestamp(),
           });
         }
       }
@@ -1115,75 +1235,353 @@ class AdminRepository {
         'note': note,
         'timestamp': FieldValue.serverTimestamp(),
       });
+      return true;
     } catch (e) {
-      debugPrint('Firestore moderation sync skipped: $e');
+      debugPrint('Firestore moderation sync failed: $e');
+      return false;
     }
   }
 
-  /// Syncs live Firestore `listings` and `users` into the Admin Console when
-  /// authenticated against Firebase (`campuskart-backend`).
-  Future<void> syncFromFirestore() async {
-    if (!isFirebaseReady) return;
-    try {
-      final db = FirebaseFirestore.instance;
-      final listingsSnap = await db
-          .collection('listings')
-          .orderBy('createdAt', descending: true)
-          .limit(30)
-          .get();
-
-      if (listingsSnap.docs.isNotEmpty) {
-        _baseActiveListingsCount = listingsSnap.docs
-            .where((d) => d.data()['status'] != 'sold')
-            .length;
-        for (final doc in listingsSnap.docs) {
-          final listing = ListingModel.fromDocumentSnapshot(doc);
-          final exists = _moderationQueue.any((m) => m.listing.id == listing.id);
-          if (!exists) {
-            final risk = _localHeuristicModeration(listing);
-            _moderationQueue.insert(
-              0,
-              ModerationItem(
-                listing: listing,
-                sellerRollNo: listing.sellerHandle.replaceAll('@', '').toUpperCase(),
-                status: risk.isSafe
-                    ? ModerationStatus.pending
-                    : ModerationStatus.flagged,
-                flagReason: risk.isSafe
-                    ? 'Submitted via live Firestore feed'
-                    : risk.flags.join(', '),
-                risk: risk,
-                submittedAt: listing.createdAt,
-              ),
-            );
-          }
-        }
-      }
-
-      final usersSnap = await db.collection('users').limit(50).get();
-      for (final doc in usersSnap.docs) {
-        final u = UserModel.fromDocumentSnapshot(doc);
-        final exists = _students.any((s) => s.user.uid == u.uid);
-        if (!exists) {
-          _students.insert(
-            0,
-            StudentAccount(
-              user: u,
-              rollNumber: u.rollNumber,
-              department: u.department,
-              hostel: u.campusLocation,
-              semester: u.semester,
-              isVerified: u.isVerified,
-              isSuspended: false,
-              completedDeals: u.dealsCompleted,
-              totalVolumeInr: 0,
-              openReportsCount: 0,
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint('Firestore admin sync fallback: $e');
-    }
+  DateTime _parseTimestamp(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
+    return DateTime.now();
   }
+
+  Future<void> _loadMeetupSpotsFromFirestore() async {
+    final db = FirebaseFirestore.instance;
+    final spotsSnap = await db.collection('meetup_spots').limit(50).get();
+
+    if (spotsSnap.docs.isEmpty) {
+      final defaultSpots = <MeetupSpot>[
+        const MeetupSpot(
+          id: 'spot-library',
+          name: 'Central Library Porch',
+          zone: 'Academic Core • Ground Floor',
+          timings: '08:30 AM - 07:30 PM',
+          safetyNotes:
+              'Primary book & calculator exchange point. Security desk and CCTV directly cover entrance steps.',
+          isActive: true,
+          isCctvCovered: true,
+          dealsCompleted: 0,
+        ),
+        const MeetupSpot(
+          id: 'spot-cafeteria',
+          name: 'Cafeteria Block Courtyard',
+          zone: 'Student Plaza • Near Nescafe Kiosk',
+          timings: '09:00 AM - 06:30 PM',
+          safetyNotes:
+              'High footfall daytime zone ideal for laptop, tablet, and electronics power-on testing.',
+          isActive: true,
+          isCctvCovered: true,
+          dealsCompleted: 0,
+        ),
+        const MeetupSpot(
+          id: 'spot-hostel-a',
+          name: 'Block A Hostel Gate',
+          zone: 'Boys Hostel Zone • Guard Post',
+          timings: '07:00 AM - 09:00 PM',
+          safetyNotes:
+              'Recommended for hostel furniture, kettles, and evening pickups within guard post visibility.',
+          isActive: true,
+          isCctvCovered: true,
+          dealsCompleted: 0,
+        ),
+        const MeetupSpot(
+          id: 'spot-hostel-b',
+          name: 'Block B Hostel Gate',
+          zone: 'Tech Hostel Zone • Warden Desk',
+          timings: '07:00 AM - 09:00 PM',
+          safetyNotes:
+              'Verified exchange point for Block B residents. Do not invite buyers inside hostel rooms.',
+          isActive: true,
+          isCctvCovered: true,
+          dealsCompleted: 0,
+        ),
+        const MeetupSpot(
+          id: 'spot-admin',
+          name: 'Admin Block Courtyard',
+          zone: 'Main Campus Entrance • Fountain Area',
+          timings: '09:00 AM - 05:30 PM',
+          safetyNotes:
+              'Best for bicycles and bulky gear inspections with open daylight space and main gate security.',
+          isActive: true,
+          isCctvCovered: true,
+          dealsCompleted: 0,
+        ),
+        const MeetupSpot(
+          id: 'spot-cse',
+          name: 'CSE Block Atrium',
+          zone: 'Engineering Wing • Ground Lobby',
+          timings: '09:00 AM - 05:00 PM',
+          safetyNotes:
+              'Quiet indoor lobby with power outlets for testing laptops, monitors, and lab kits.',
+          isActive: true,
+          isCctvCovered: true,
+          dealsCompleted: 0,
+        ),
+      ];
+      for (final spot in defaultSpots) {
+        await db
+            .collection('meetup_spots')
+            .doc(spot.id)
+            .set(_meetupSpotToMap(spot));
+      }
+      _meetupSpots
+        ..clear()
+        ..addAll(defaultSpots);
+      return;
+    }
+
+    final loaded = <MeetupSpot>[];
+    for (var i = 0; i < spotsSnap.docs.length; i++) {
+      final doc = spotsSnap.docs[i];
+      final data = Map<String, dynamic>.from(doc.data());
+      data['id'] = doc.id;
+      loaded.add(MeetupSpot.fromJson(data, i));
+    }
+    _meetupSpots
+      ..clear()
+      ..addAll(loaded);
+  }
+
+  /// Replaces local Admin Console lists with live Firestore data from
+  /// `listings`, `users`, `reports`, `meetup_spots`, and `moderation_logs`.
+  Future<void> loadLiveFromFirestore() async {
+    if (_isDemoMode || !isFirebaseReady) return;
+    final db = FirebaseFirestore.instance;
+
+    final listingsSnap = await db
+        .collection('listings')
+        .orderBy('createdAt', descending: true)
+        .limit(100)
+        .get();
+
+    final liveQueue = <ModerationItem>[];
+    final liveCategories = <String, int>{};
+    final activeCountBySeller = <String, int>{};
+    final dealsCountBySeller = <String, int>{};
+    final volumeBySeller = <String, double>{};
+    var activeCount = 0;
+    var soldCount = 0;
+    var soldVolume = 0.0;
+
+    for (final doc in listingsSnap.docs) {
+      final data = doc.data();
+      final listing = ListingModel.fromDocumentSnapshot(doc);
+      final risk = _localHeuristicModeration(listing);
+      final rawModStatus = data['moderationStatus'] as String?;
+
+      ModerationStatus status;
+      if (rawModStatus != null && rawModStatus.isNotEmpty) {
+        status = ModerationStatus.values.firstWhere(
+          (e) => e.name == rawModStatus,
+          orElse: () => ModerationStatus.pending,
+        );
+      } else if (listing.status == ListingStatus.sold) {
+        status = ModerationStatus.approved;
+      } else {
+        status = risk.isSafe
+            ? ModerationStatus.pending
+            : ModerationStatus.flagged;
+      }
+
+      if (status != ModerationStatus.removed) {
+        if (listing.status == ListingStatus.sold) {
+          soldCount += 1;
+          soldVolume += listing.price;
+          dealsCountBySeller[listing.sellerId] =
+              (dealsCountBySeller[listing.sellerId] ?? 0) + 1;
+          volumeBySeller[listing.sellerId] =
+              (volumeBySeller[listing.sellerId] ?? 0.0) + listing.price;
+        } else {
+          activeCount += 1;
+          activeCountBySeller[listing.sellerId] =
+              (activeCountBySeller[listing.sellerId] ?? 0) + 1;
+        }
+        if (listing.category.isNotEmpty) {
+          liveCategories[listing.category] =
+              (liveCategories[listing.category] ?? 0) + 1;
+        }
+      }
+
+      liveQueue.add(
+        ModerationItem(
+          listing: listing,
+          sellerRollNo: listing.sellerHandle.replaceAll('@', '').toUpperCase(),
+          status: status,
+          flagReason: risk.isSafe
+              ? 'Submitted via live Firestore feed'
+              : risk.flags.join(', '),
+          risk: risk,
+          submittedAt: listing.createdAt,
+          moderatorNote: data['moderationNote'] as String?,
+        ),
+      );
+    }
+
+    final usersSnap = await db.collection('users').limit(100).get();
+    final reportsSnap = await db.collection('reports').limit(100).get();
+    final liveReports = <CampusReport>[];
+    final openReportsByUser = <String, int>{};
+
+    for (final doc in reportsSnap.docs) {
+      final data = doc.data();
+      final rawStatus = (data['status'] as String? ?? 'open').toLowerCase();
+      final status = ReportStatus.values.firstWhere(
+        (e) => e.name.toLowerCase() == rawStatus,
+        orElse: () => ReportStatus.open,
+      );
+      final rawSeverity =
+          (data['severity'] as String? ?? 'medium').toLowerCase();
+      final severity = ReportSeverity.values.firstWhere(
+        (e) => e.name.toLowerCase() == rawSeverity,
+        orElse: () => ReportSeverity.medium,
+      );
+      final report = CampusReport(
+        id: doc.id,
+        category: data['category'] as String? ?? 'Policy Report',
+        severity: severity,
+        status: status,
+        reporterName: data['reporterName'] as String? ?? 'BUEST Student',
+        reporterRollNo: data['reporterRollNo'] as String? ?? '-',
+        reportedUserName: data['reportedUserName'] as String? ?? 'User',
+        reportedUserRollNo: data['reportedUserRollNo'] as String? ?? '-',
+        listingId: data['listingId'] as String? ?? '',
+        listingTitle: data['listingTitle'] as String? ?? 'Campus Listing',
+        chatThreadId: data['chatThreadId'] as String? ?? '-',
+        description: data['description'] as String? ?? '',
+        evidenceSnippet: data['evidenceSnippet'] as String? ?? '',
+        createdAt: _parseTimestamp(data['createdAt']),
+        resolutionNote: data['resolutionNote'] as String?,
+      );
+      liveReports.add(report);
+      final reportedUid = data['reportedUserId'] as String?;
+      if (report.isPending && reportedUid != null && reportedUid.isNotEmpty) {
+        openReportsByUser[reportedUid] =
+            (openReportsByUser[reportedUid] ?? 0) + 1;
+      }
+    }
+    liveReports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+    final liveStudents = <StudentAccount>[];
+    for (final doc in usersSnap.docs) {
+      final u = UserModel.fromDocumentSnapshot(doc);
+      if (u.role.toLowerCase() == 'admin') continue;
+      final activeListings = activeCountBySeller[u.uid] ?? u.listingsCount;
+      final completedDeals = dealsCountBySeller[u.uid] ?? u.dealsCompleted;
+      liveStudents.add(
+        StudentAccount(
+          user: u.copyWith(listingsCount: activeListings),
+          rollNumber: u.rollNumber,
+          department: u.department,
+          hostel: u.campusLocation,
+          semester: u.semester,
+          isVerified: u.isVerified,
+          isSuspended: u.isSuspended,
+          completedDeals: completedDeals,
+          totalVolumeInr: volumeBySeller[u.uid] ?? 0.0,
+          openReportsCount: openReportsByUser[u.uid] ?? 0,
+        ),
+      );
+    }
+
+    await _loadMeetupSpotsFromFirestore();
+
+    final logsSnap = await db
+        .collection('moderation_logs')
+        .orderBy('timestamp', descending: true)
+        .limit(50)
+        .get();
+    final listingTitleById = <String, String>{
+      for (final m in liveQueue) m.listing.id: m.listing.title,
+    };
+    final liveLogs = <AuditLogEntry>[];
+    final liveActivity = <AdminActivityItem>[];
+
+    for (final doc in logsSnap.docs) {
+      final data = doc.data();
+      final lid = data['listingId'] as String? ?? '';
+      final statusStr = data['status'] as String? ?? 'updated';
+      final modName = data['moderatorName'] as String? ?? 'Admin Moderator';
+      final note = data['note'] as String? ?? '';
+      final ts = _parseTimestamp(data['timestamp']);
+      final title = listingTitleById[lid] ?? 'Listing $lid';
+      liveLogs.add(
+        AuditLogEntry(
+          id: doc.id,
+          listingId: lid,
+          listingTitle: title,
+          action: statusStr,
+          moderatorName: modName,
+          note: note,
+          timestamp: ts,
+          syncedToBackend: true,
+        ),
+      );
+      liveActivity.add(
+        AdminActivityItem(
+          id: 'act-log-${doc.id}',
+          title: '$statusStr: $title',
+          subtitle: '$modName • $note',
+          category: ActivityCategory.moderation,
+          timestamp: ts,
+        ),
+      );
+    }
+
+    for (final item in liveQueue.take(5)) {
+      liveActivity.add(
+        AdminActivityItem(
+          id: 'act-list-${item.listing.id}',
+          title: item.risk.isSafe
+              ? 'Listing submitted: ${item.listing.title}'
+              : 'AI flagged ${item.listing.title}',
+          subtitle: '${item.listing.sellerName} • ${item.listing.category}',
+          category: ActivityCategory.moderation,
+          timestamp: item.submittedAt,
+        ),
+      );
+    }
+
+    for (final r in liveReports.take(5)) {
+      liveActivity.add(
+        AdminActivityItem(
+          id: 'act-rep-${r.id}',
+          title: 'Report ${r.id}: ${r.category}',
+          subtitle: '${r.listingTitle} (${r.status.label})',
+          category: ActivityCategory.report,
+          timestamp: r.createdAt,
+        ),
+      );
+    }
+
+    liveActivity.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+    _baseActiveListingsCount = activeCount;
+    _completedDealsCount = soldCount;
+    _completedVolumeInr = soldVolume;
+    _categoryBreakdown
+      ..clear()
+      ..addAll(liveCategories);
+    _moderationQueue
+      ..clear()
+      ..addAll(liveQueue);
+    _students
+      ..clear()
+      ..addAll(liveStudents);
+    _reports
+      ..clear()
+      ..addAll(liveReports);
+    _auditLogs
+      ..clear()
+      ..addAll(liveLogs);
+    _recentActivity
+      ..clear()
+      ..addAll(liveActivity);
+  }
+
+  /// Backward-compatible alias for refreshing live Firestore data.
+  Future<void> syncFromFirestore() => loadLiveFromFirestore();
 }

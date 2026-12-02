@@ -14,11 +14,10 @@ class AdminLoginScreen extends ConsumerStatefulWidget {
 }
 
 class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
-  final _emailController = TextEditingController(
-    text: 'moderator@buest.edu.in',
-  );
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isSigningIn = false;
   String? _errorText;
 
   @override
@@ -28,18 +27,28 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
     super.dispose();
   }
 
-  void _handleSignIn() {
-    final err = ref
+  Future<void> _handleSignIn() async {
+    if (_isSigningIn) return;
+    setState(() {
+      _isSigningIn = true;
+      _errorText = null;
+    });
+
+    final err = await ref
         .read(adminAuthProvider.notifier)
         .signInWithCredentials(
           email: _emailController.text,
           password: _passwordController.text,
         );
+    if (!mounted) return;
     if (err != null) {
-      setState(() => _errorText = err);
+      setState(() {
+        _isSigningIn = false;
+        _errorText = err;
+      });
       return;
     }
-    setState(() => _errorText = null);
+    setState(() => _isSigningIn = false);
     context.go('/admin/overview');
   }
 
@@ -160,8 +169,9 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
           TextField(
             controller: _emailController,
             keyboardType: TextInputType.emailAddress,
+            style: const TextStyle(color: AdminPalette.ink, fontSize: 14),
             decoration: _inputDecoration(
-              hint: 'moderator@buest.edu.in',
+              hint: 'admin@campuskart.com',
               icon: Icons.alternate_email_rounded,
             ),
           ),
@@ -178,6 +188,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
           TextField(
             controller: _passwordController,
             obscureText: _obscurePassword,
+            style: const TextStyle(color: AdminPalette.ink, fontSize: 14),
             onSubmitted: (_) => _handleSignIn(),
             decoration:
                 _inputDecoration(
@@ -233,7 +244,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
           ],
           const SizedBox(height: 20),
           FilledButton(
-            onPressed: _handleSignIn,
+            onPressed: _isSigningIn ? null : _handleSignIn,
             style: FilledButton.styleFrom(
               backgroundColor: AdminPalette.ink,
               foregroundColor: Colors.white,
@@ -242,10 +253,19 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
-            child: const Text(
-              'Sign In as Moderator',
-              style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-            ),
+            child: _isSigningIn
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text(
+                    'Sign In as Moderator',
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                  ),
           ),
           const SizedBox(height: 12),
           Row(
@@ -268,7 +288,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: _handleDemoSignIn,
+            onPressed: _isSigningIn ? null : _handleDemoSignIn,
             style: OutlinedButton.styleFrom(
               foregroundColor: AdminPalette.accentDark,
               backgroundColor: AdminPalette.accentSurface,
