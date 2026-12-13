@@ -152,7 +152,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           size: 21,
                         ),
                       ),
-                      onPressed: () => context.go('/profile'),
+                      onPressed: () => context.push('/watchlist'),
                     ),
                   ],
                 ),
@@ -260,10 +260,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         gradient: const LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [Color(0xFF0B1F3A), Color(0xFF15345E)],
+                          colors: [
+                            Color(0xFF0B1F3A),
+                            Color(0xFF1E3A8A),
+                            Color(0xFF2563EB),
+                          ],
                         ),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFF1E3A5F)),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.16),
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x1F1E3A8A),
+                            blurRadius: 16,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
                       ),
                       child: Row(
                         children: [
@@ -281,7 +294,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   'Trade textbooks, lab kits & hostel gear safely on campus.',
                                   style: TextStyle(
                                     color: Colors.white,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w800,
                                     fontSize: 16,
                                     height: 1.3,
                                     letterSpacing: -0.2,
@@ -291,7 +304,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 Text(
                                   'Meet at Library or Cafeteria. Pay via UPI or cash after inspection.',
                                   style: TextStyle(
-                                    color: Color(0xFFCBD5E1),
+                                    color: Color(0xFFDBEAFE),
                                     fontSize: 12,
                                     height: 1.4,
                                   ),
@@ -303,14 +316,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           FilledButton.icon(
                             onPressed: () => context.push('/create-listing'),
                             style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
+                              backgroundColor: Colors.white,
+                              foregroundColor: const Color(0xFF0B1F3A),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
                                 vertical: 10,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(11),
                               ),
                             ),
                             icon: const Icon(Icons.add_rounded, size: 17),
@@ -318,7 +331,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               'Sell Item',
                               style: TextStyle(
                                 fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),

@@ -1,9 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_kart/src/features/admin/data/admin_repository.dart';
 import 'package:campus_kart/src/features/chat/data/chat_model.dart';
+import 'package:campus_kart/src/features/chat/data/chat_repository.dart';
+import 'package:campus_kart/src/features/chat/data/message_model.dart';
 import 'package:campus_kart/src/features/listings/data/listing_model.dart';
 import 'package:campus_kart/src/features/notifications/data/notification_model.dart';
 import 'package:campus_kart/src/features/notifications/data/notification_repository.dart';
+import 'package:campus_kart/src/features/orders/data/order_model.dart';
+import 'package:campus_kart/src/features/orders/data/order_repository.dart';
+import 'package:campus_kart/src/features/orders/data/rating_repository.dart';
+import 'package:campus_kart/src/features/orders/data/review_model.dart';
 import 'package:campus_kart/src/features/profile/data/user_model.dart';
 
 void main() {
@@ -96,6 +102,93 @@ void main() {
     await repo.markAllAsRead('current-user');
     final afterRead = await repo.watchNotifications('current-user').first;
     expect(afterRead.every((e) => e.isRead), isTrue);
+  });
+
+  test('Orders, Peer Ratings, and Chat Seen receipts work end-to-end', () async {
+    final emptyUser = UserModel.fromMap({'displayName': 'Buyer'}, 'b1');
+    expect(emptyUser.rating, 0.0);
+
+    final listing = ListingModel(
+      id: 'lst-book',
+      sellerId: 's1',
+      title: 'DSA Handbook',
+      description: 'Clean copy',
+      price: 350,
+      condition: ListingCondition.good,
+      category: 'Books',
+      photoUrls: const [],
+      status: ListingStatus.active,
+      location: 'Central Library',
+      createdAt: DateTime.now(),
+      sellerName: 'Seller One',
+    );
+
+    final chatRepo = MockChatRepository();
+    addTearDown(chatRepo.dispose);
+
+    final chatId = await chatRepo.createOrGetChat(
+      listing: listing,
+      buyerId: 'b1',
+      buyerName: 'Buyer One',
+    );
+    final initialMsgs = await chatRepo.getMessages(chatId).first;
+    expect(initialMsgs, isEmpty);
+
+    await chatRepo.sendMessage(
+      chatId: chatId,
+      message: MessageModel(
+        messageId: '',
+        senderId: 'b1',
+        text: 'Can we meet at 4 PM?',
+        timestamp: DateTime.now(),
+        isAiSuggested: false,
+      ),
+    );
+    final transitioned = await chatRepo.markMessagesAsSeen(
+      chatId: chatId,
+      viewerUid: 's1',
+      viewerName: 'Seller One',
+    );
+    expect(transitioned, isTrue);
+    final msgsAfterSeen = await chatRepo.getMessages(chatId).first;
+    expect(msgsAfterSeen.first.isSeen, isTrue);
+
+    final orderRepo = MockOrderRepository();
+    addTearDown(orderRepo.dispose);
+    final order = await orderRepo.reserveListingForBuyer(
+      listing: listing,
+      buyerId: 'b1',
+      buyerName: 'Buyer One',
+      chatId: chatId,
+    );
+    expect(order.status, DealOrderStatus.reserved);
+    await orderRepo.markHandedOverBySeller(order, chatId: chatId);
+    await orderRepo.confirmReceivedByBuyer(order, chatId: chatId);
+
+    final buyerOrders = await orderRepo.watchOrdersForUser('b1').first;
+    final unrelatedOrders = await orderRepo.watchOrdersForUser('other').first;
+    expect(buyerOrders.single.status, DealOrderStatus.completed);
+    expect(unrelatedOrders, isEmpty);
+
+    final ratingRepo = MockRatingRepository();
+    addTearDown(ratingRepo.dispose);
+    await ratingRepo.submitReview(
+      review: ReviewModel(
+        id: ReviewModel.docIdFor(order.id, 'b1'),
+        orderId: order.id,
+        listingId: listing.id,
+        listingTitle: listing.title,
+        raterUid: 'b1',
+        raterName: 'Buyer One',
+        targetUid: 's1',
+        rating: 5,
+        comment: 'Smooth meetup',
+        createdAt: DateTime.now(),
+      ),
+      raterIsBuyer: true,
+    );
+    final sellerReviews = await ratingRepo.watchReviewsForUser('s1').first;
+    expect(sellerReviews.single.rating, 5);
   });
 }
 

@@ -14,8 +14,10 @@ import 'package:campus_kart/src/features/listings/presentation/screens/create_li
 import 'package:campus_kart/src/features/listings/presentation/screens/home_screen.dart';
 import 'package:campus_kart/src/features/listings/presentation/screens/listing_detail_screen.dart';
 import 'package:campus_kart/src/features/listings/presentation/screens/my_listings_screen.dart';
+import 'package:campus_kart/src/features/listings/presentation/screens/watchlist_screen.dart';
 import 'package:campus_kart/src/features/main_shell/main_shell.dart';
 import 'package:campus_kart/src/features/notifications/presentation/screens/notifications_screen.dart';
+import 'package:campus_kart/src/features/orders/presentation/screens/deal_history_screen.dart';
 import 'package:campus_kart/src/features/profile/presentation/screens/profile_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -104,6 +106,18 @@ abstract final class AppRouter {
         name: 'notifications',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: '/watchlist',
+        name: 'watchlist',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const WatchlistScreen(),
+      ),
+      GoRoute(
+        path: '/history',
+        name: 'history',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const DealHistoryScreen(),
       ),
 
       // ── Main Shell with persistent bottom navigation ─────────────────────

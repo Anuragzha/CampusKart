@@ -8,6 +8,8 @@ class MessageModel {
     required this.text,
     required this.timestamp,
     required this.isAiSuggested,
+    this.isSeen = false,
+    this.seenAt,
   });
 
   final String messageId;
@@ -17,6 +19,10 @@ class MessageModel {
 
   /// True when this message was generated/suggested by AI smart-reply.
   final bool isAiSuggested;
+
+  /// True once the recipient has opened/viewed this message.
+  final bool isSeen;
+  final DateTime? seenAt;
 
   // ── Firestore deserialization ─────────────────────────────────────────────
 
@@ -40,6 +46,17 @@ class MessageModel {
     return false;
   }
 
+  static DateTime? _parseOptionalDateTime(dynamic value) {
+    if (value == null) return null;
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
+    if (value is String && value.trim().isNotEmpty) {
+      return DateTime.tryParse(value.trim());
+    }
+    return null;
+  }
+
   factory MessageModel.fromMap(Map<String, dynamic> map, String docId) {
     return MessageModel(
       messageId: docId,
@@ -47,6 +64,8 @@ class MessageModel {
       text: map['text'] as String? ?? '',
       timestamp: _parseDateTime(map['timestamp']),
       isAiSuggested: _parseBool(map['isAiSuggested']),
+      isSeen: _parseBool(map['isSeen']),
+      seenAt: _parseOptionalDateTime(map['seenAt']),
     );
   }
 
@@ -62,6 +81,8 @@ class MessageModel {
       'text': text,
       'timestamp': Timestamp.fromDate(timestamp),
       'isAiSuggested': isAiSuggested,
+      'isSeen': isSeen,
+      if (seenAt != null) 'seenAt': Timestamp.fromDate(seenAt!),
     };
   }
 
@@ -73,6 +94,8 @@ class MessageModel {
     String? text,
     DateTime? timestamp,
     bool? isAiSuggested,
+    bool? isSeen,
+    DateTime? seenAt,
   }) {
     return MessageModel(
       messageId: messageId ?? this.messageId,
@@ -80,6 +103,8 @@ class MessageModel {
       text: text ?? this.text,
       timestamp: timestamp ?? this.timestamp,
       isAiSuggested: isAiSuggested ?? this.isAiSuggested,
+      isSeen: isSeen ?? this.isSeen,
+      seenAt: seenAt ?? this.seenAt,
     );
   }
 

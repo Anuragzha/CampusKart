@@ -16,7 +16,7 @@ class UserModel {
     this.isVerified = true,
     this.isSuspended = false,
     this.dealsCompleted = 0,
-    this.rating = 4.9,
+    this.rating = 0.0,
     this.favorites = const [],
     this.role = 'student',
   });
@@ -70,7 +70,7 @@ class UserModel {
       isVerified: _parseBool(map['isVerified'], fallback: true),
       isSuspended: _parseBool(map['isSuspended'], fallback: false),
       dealsCompleted: (map['dealsCompleted'] as num?)?.toInt() ?? 0,
-      rating: (map['rating'] as num?)?.toDouble() ?? 4.9,
+      rating: (map['rating'] as num?)?.toDouble() ?? 0.0,
       favorites: List<String>.from(map['favorites'] as List? ?? const []),
       role: (map['role'] as String? ?? 'student').trim(),
     );

@@ -10,7 +10,12 @@ import 'package:campus_kart/src/features/chat/data/message_model.dart';
 import 'package:campus_kart/src/features/chat/presentation/providers/chat_providers.dart';
 import 'package:campus_kart/src/features/chat/presentation/widgets/smart_reply_chips.dart';
 import 'package:campus_kart/src/features/listings/data/ai_service.dart';
+import 'package:campus_kart/src/features/listings/data/listing_model.dart';
+import 'package:campus_kart/src/features/listings/presentation/providers/listing_providers.dart';
 import 'package:campus_kart/src/features/listings/presentation/widgets/listing_card.dart';
+import 'package:campus_kart/src/features/orders/data/order_model.dart';
+import 'package:campus_kart/src/features/orders/presentation/providers/order_providers.dart';
+import 'package:campus_kart/src/features/orders/presentation/widgets/rate_peer_dialog.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key, this.chatId});
@@ -24,7 +29,8 @@ class ChatScreen extends ConsumerStatefulWidget {
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  bool _markedRead = false;
+  String _lastSeenSyncSignature = '';
+  bool _isUpdatingOrder = false;
 
   String get _effectiveChatId => widget.chatId ?? '';
 
@@ -187,16 +193,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final chatAsync = ref.watch(chatDetailProvider(_effectiveChatId));
     final messagesAsync = ref.watch(chatStreamProvider(_effectiveChatId));
     final simulateReply = ref.watch(simulatePeerReplyProvider);
-
-    if (!_markedRead && _effectiveChatId.isNotEmpty) {
-      _markedRead = true;
-      Future.microtask(() {
-        ref
-            .read(chatRepositoryProvider)
-            .markAsRead(chatId: _effectiveChatId, uid: activeUid);
-      });
-    }
-
     final chat = chatAsync.valueOrNull;
     final peerName = chat?.otherName(activeUid) ?? 'Campus Student';
     final peerInitial = peerName.isNotEmpty ? peerName[0].toUpperCase() : 'S';
@@ -211,6 +207,59 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final latestMsgText = messages.isNotEmpty
         ? messages.last.text
         : 'Is this still available?';
+    final viewerName =
+        (ref.watch(currentUserDisplayNameProvider) ?? '').trim().isNotEmpty
+        ? ref.watch(currentUserDisplayNameProvider)!.trim()
+        : (chat != null
+              ? (isSeller ? chat.sellerName : chat.buyerName)
+              : 'Campus Peer');
+
+    final unseenIncomingIds = messages
+        .where((m) => m.senderId != activeUid && !m.isSeen)
+        .map((m) => m.messageId)
+        .join(',');
+    final needsReadReset =
+        chat != null && chat.unreadCountFor(activeUid) > 0;
+    final currentSyncSignature = '$_effectiveChatId|$unseenIncomingIds|$needsReadReset';
+
+    if (_effectiveChatId.isNotEmpty &&
+        (unseenIncomingIds.isNotEmpty || needsReadReset) &&
+        _lastSeenSyncSignature != currentSyncSignature) {
+      _lastSeenSyncSignature = currentSyncSignature;
+      final messenger = ScaffoldMessenger.of(context);
+      Future.microtask(() async {
+        final markedAny = await ref
+            .read(chatRepositoryProvider)
+            .markMessagesAsSeen(
+              chatId: _effectiveChatId,
+              viewerUid: activeUid,
+              viewerName: viewerName,
+              chat: chat,
+            );
+        if (markedAny && mounted) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text('Messages from $peerName marked as seen.'),
+              duration: const Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      });
+    }
+
+    final listing = (chat != null && chat.listingId.isNotEmpty)
+        ? ref.watch(listingByIdProvider(chat.listingId))
+        : null;
+    final orderAsync = (chat != null && chat.listingId.isNotEmpty)
+        ? ref.watch(
+            chatOrderStreamProvider((
+              listingId: chat.listingId,
+              buyerId: chat.buyerId,
+            )),
+          )
+        : const AsyncValue<OrderModel?>.data(null);
+    final activeOrder = orderAsync.valueOrNull;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -409,17 +458,95 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ),
               ),
 
+            if (chat != null && chat.listingId.isNotEmpty)
+              _ChatOrderTrackerCard(
+                chat: chat,
+                listing: listing,
+                order: activeOrder,
+                isSeller: isSeller,
+                activeUid: activeUid,
+                isBusy: _isUpdatingOrder,
+                onReserve: () async {
+                  if (listing == null || _isUpdatingOrder) return;
+                  setState(() => _isUpdatingOrder = true);
+                  try {
+                    await ref
+                        .read(orderRepositoryProvider)
+                        .reserveListingForBuyer(
+                          listing: listing,
+                          buyerId: chat.buyerId,
+                          buyerName: chat.buyerName,
+                          chatId: chat.chatId,
+                        );
+                  } finally {
+                    if (mounted) setState(() => _isUpdatingOrder = false);
+                  }
+                },
+                onMarkHandedOver: () async {
+                  if (activeOrder == null || _isUpdatingOrder) return;
+                  setState(() => _isUpdatingOrder = true);
+                  try {
+                    await ref
+                        .read(orderRepositoryProvider)
+                        .markHandedOverBySeller(
+                          activeOrder,
+                          chatId: chat.chatId,
+                        );
+                  } finally {
+                    if (mounted) setState(() => _isUpdatingOrder = false);
+                  }
+                },
+                onConfirmReceived: () async {
+                  if (activeOrder == null || _isUpdatingOrder) return;
+                  setState(() => _isUpdatingOrder = true);
+                  try {
+                    await ref
+                        .read(orderRepositoryProvider)
+                        .confirmReceivedByBuyer(
+                          activeOrder,
+                          chatId: chat.chatId,
+                        );
+                  } finally {
+                    if (mounted) setState(() => _isUpdatingOrder = false);
+                  }
+                },
+                onCancelReserve: () async {
+                  if (activeOrder == null || _isUpdatingOrder) return;
+                  setState(() => _isUpdatingOrder = true);
+                  try {
+                    await ref
+                        .read(orderRepositoryProvider)
+                        .cancelReservation(activeOrder, chatId: chat.chatId);
+                  } finally {
+                    if (mounted) setState(() => _isUpdatingOrder = false);
+                  }
+                },
+                onRatePeer: () {
+                  if (activeOrder == null) return;
+                  showRatePeerDialog(
+                    context: context,
+                    ref: ref,
+                    order: activeOrder,
+                    currentUid: activeUid,
+                  );
+                },
+              ),
+
             // ── Messages Stream ────────────────────────────────────────
             Expanded(
               child: messagesAsync.when(
                 data: (msgs) {
                   if (msgs.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'Send a message to coordinate a campus meetup.',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 13,
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 28),
+                        child: Text(
+                          'No messages yet. Write a message below or tap a smart reply to message $peerName.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
                     );
@@ -434,6 +561,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     itemBuilder: (context, index) => _MessageBubble(
                       message: msgs[index],
                       isSent: msgs[index].senderId == activeUid,
+                      senderLabel: msgs[index].senderId == activeUid
+                          ? 'You (${isSeller ? "Seller" : "Buyer"})'
+                          : '$peerName (${isSeller ? "Buyer" : "Seller"})',
                       formattedTime: _formatMsgTime(msgs[index].timestamp),
                     ),
                   );
@@ -531,11 +661,13 @@ class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
     required this.message,
     required this.isSent,
+    required this.senderLabel,
     required this.formattedTime,
   });
 
   final MessageModel message;
   final bool isSent;
+  final String senderLabel;
   final String formattedTime;
 
   @override
@@ -552,6 +684,19 @@ class _MessageBubble extends StatelessWidget {
                 ? CrossAxisAlignment.end
                 : CrossAxisAlignment.start,
             children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3, left: 4, right: 4),
+                child: Text(
+                  senderLabel,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: isSent
+                        ? AppColors.primaryDark
+                        : const Color(0xFF475569),
+                  ),
+                ),
+              ),
               Container(
                 constraints: BoxConstraints(
                   maxWidth: MediaQuery.sizeOf(context).width * 0.72,
@@ -609,10 +754,262 @@ class _MessageBubble extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
+                  if (isSent) ...[
+                    const SizedBox(width: 5),
+                    Icon(
+                      message.isSeen
+                          ? Icons.done_all_rounded
+                          : Icons.done_rounded,
+                      size: 13,
+                      color: message.isSeen
+                          ? AppColors.primary
+                          : const Color(0xFF94A3B8),
+                    ),
+                    const SizedBox(width: 2),
+                    Text(
+                      message.isSeen ? 'Seen' : 'Sent',
+                      style: TextStyle(
+                        color: message.isSeen
+                            ? AppColors.primary
+                            : const Color(0xFF94A3B8),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChatOrderTrackerCard extends StatelessWidget {
+  const _ChatOrderTrackerCard({
+    required this.chat,
+    required this.listing,
+    required this.order,
+    required this.isSeller,
+    required this.activeUid,
+    required this.isBusy,
+    required this.onReserve,
+    required this.onMarkHandedOver,
+    required this.onConfirmReceived,
+    required this.onCancelReserve,
+    required this.onRatePeer,
+  });
+
+  final ChatModel chat;
+  final ListingModel? listing;
+  final OrderModel? order;
+  final bool isSeller;
+  final String activeUid;
+  final bool isBusy;
+  final VoidCallback onReserve;
+  final VoidCallback onMarkHandedOver;
+  final VoidCallback onConfirmReceived;
+  final VoidCallback onCancelReserve;
+  final VoidCallback onRatePeer;
+
+  @override
+  Widget build(BuildContext context) {
+    final currentOrder = order;
+    final reservedOther =
+        listing != null &&
+        listing!.status == ListingStatus.reserved &&
+        listing!.reservedBuyerId.isNotEmpty &&
+        listing!.reservedBuyerId != chat.buyerId;
+
+    if (reservedOther) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        color: const Color(0xFFF8FAFC),
+        child: const Text(
+          'This item is currently reserved with another student.',
+          style: TextStyle(
+            fontSize: 11.5,
+            color: Color(0xFF64748B),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
+
+    if (currentOrder == null || currentOrder.status == DealOrderStatus.cancelled) {
+      if (!isSeller || listing == null || listing!.status != ListingStatus.active) {
+        return const SizedBox.shrink();
+      }
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        decoration: const BoxDecoration(
+          color: Color(0xFFEFF6FF),
+          border: Border(bottom: BorderSide(color: Color(0xFFBFDBFE))),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.bookmark_add_outlined,
+              size: 17,
+              color: AppColors.primaryDark,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Ready to lock meetup with ${chat.buyerName}?',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ),
+            FilledButton(
+              onPressed: isBusy ? null : onReserve,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                'Reserve for ${chat.buyerName.split(' ').first}',
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final isBuyer = currentOrder.buyerId == activeUid;
+    final canRate =
+        currentOrder.status == DealOrderStatus.completed &&
+        (isBuyer ? !currentOrder.buyerRatedSeller : !currentOrder.sellerRatedBuyer);
+    final alreadyRated =
+        currentOrder.status == DealOrderStatus.completed &&
+        (isBuyer ? currentOrder.buyerRatedSeller : currentOrder.sellerRatedBuyer);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: currentOrder.status == DealOrderStatus.completed
+            ? const Color(0xFFECFDF5)
+            : const Color(0xFFFFFBEB),
+        border: Border(
+          bottom: BorderSide(
+            color: currentOrder.status == DealOrderStatus.completed
+                ? const Color(0xFFA7F3D0)
+                : const Color(0xFFFDE68A),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            currentOrder.status == DealOrderStatus.completed
+                ? Icons.verified_rounded
+                : Icons.handshake_outlined,
+            size: 18,
+            color: currentOrder.status == DealOrderStatus.completed
+                ? const Color(0xFF047857)
+                : const Color(0xFF92400E),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  switch (currentOrder.status) {
+                    DealOrderStatus.reserved =>
+                      'Reserved between ${currentOrder.buyerName} & ${currentOrder.sellerName}',
+                    DealOrderStatus.handedOver =>
+                      'Seller marked handed over • Awaiting buyer receipt',
+                    DealOrderStatus.completed =>
+                      'Item Received • Deal Completed',
+                    DealOrderStatus.cancelled => 'Reservation cancelled',
+                  },
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: currentOrder.status == DealOrderStatus.completed
+                        ? const Color(0xFF065F46)
+                        : const Color(0xFF92400E),
+                  ),
+                ),
+                if (alreadyRated)
+                  const Text(
+                    'Rating submitted',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF047857),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (isSeller && currentOrder.status == DealOrderStatus.reserved) ...[
+            TextButton(
+              onPressed: isBusy ? null : onCancelReserve,
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFFDC2626),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('Release', style: TextStyle(fontSize: 11.5)),
+            ),
+            const SizedBox(width: 4),
+            FilledButton(
+              onPressed: isBusy ? null : onMarkHandedOver,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Handed Over',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+          if (isBuyer &&
+              (currentOrder.status == DealOrderStatus.reserved ||
+                  currentOrder.status == DealOrderStatus.handedOver))
+            FilledButton(
+              onPressed: isBusy ? null : onConfirmReceived,
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF059669),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Confirm Received',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+          if (canRate)
+            FilledButton.icon(
+              onPressed: onRatePeer,
+              icon: const Icon(Icons.star_rounded, size: 14),
+              label: Text(
+                'Rate ${isBuyer ? 'Seller' : 'Buyer'}',
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF0F172A),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
         ],
       ),
     );

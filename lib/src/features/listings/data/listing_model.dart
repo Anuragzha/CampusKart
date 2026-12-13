@@ -79,6 +79,7 @@ class ListingModel {
     this.sellerName = 'Student Seller',
     this.sellerHandle = '@campus_user',
     this.specs = const {},
+    this.reservedBuyerId = '',
   });
 
   final String id;
@@ -97,6 +98,7 @@ class ListingModel {
   final String sellerName;
   final String sellerHandle;
   final Map<String, String> specs;
+  final String reservedBuyerId;
 
   // ── Firestore deserialization ─────────────────────────────────────────────
 
@@ -153,6 +155,7 @@ class ListingModel {
       sellerName: map['sellerName'] as String? ?? 'Student Seller',
       sellerHandle: map['sellerHandle'] as String? ?? '@campus_user',
       specs: parsedSpecs,
+      reservedBuyerId: map['reservedBuyerId'] as String? ?? '',
     );
   }
 
@@ -179,6 +182,7 @@ class ListingModel {
       'sellerName': sellerName,
       'sellerHandle': sellerHandle,
       'specs': specs,
+      if (reservedBuyerId.isNotEmpty) 'reservedBuyerId': reservedBuyerId,
     };
   }
 
@@ -201,6 +205,7 @@ class ListingModel {
     String? sellerName,
     String? sellerHandle,
     Map<String, String>? specs,
+    String? reservedBuyerId,
   }) {
     return ListingModel(
       id: id ?? this.id,
@@ -219,6 +224,7 @@ class ListingModel {
       sellerName: sellerName ?? this.sellerName,
       sellerHandle: sellerHandle ?? this.sellerHandle,
       specs: specs ?? this.specs,
+      reservedBuyerId: reservedBuyerId ?? this.reservedBuyerId,
     );
   }
 

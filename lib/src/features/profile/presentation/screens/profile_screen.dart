@@ -11,135 +11,15 @@ import 'package:campus_kart/src/features/listings/data/ai_service.dart';
 import 'package:campus_kart/src/features/listings/data/listing_model.dart';
 import 'package:campus_kart/src/features/listings/presentation/providers/listing_providers.dart';
 import 'package:campus_kart/src/features/listings/presentation/widgets/listing_card.dart';
+import 'package:campus_kart/src/features/orders/data/order_model.dart';
+import 'package:campus_kart/src/features/orders/presentation/providers/order_providers.dart';
+import 'package:campus_kart/src/features/orders/presentation/widgets/rate_peer_dialog.dart';
 import 'package:campus_kart/src/features/profile/presentation/providers/profile_providers.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key, this.uid});
 
   final String? uid;
-
-  void _showWatchlistSheet(
-    BuildContext context,
-    WidgetRef ref,
-    List<ListingModel> savedItems,
-  ) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.6,
-          minChildSize: 0.4,
-          maxChildSize: 0.85,
-          expand: false,
-          builder: (context, scrollController) {
-            return Consumer(
-              builder: (context, modalRef, _) {
-                final liveSaved = modalRef.watch(watchlistedListingsProvider);
-                return Column(
-                  children: [
-                    const SizedBox(height: 12),
-                    Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFCBD5E1),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Saved Watchlist (${liveSaved.length})',
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: () => Navigator.pop(ctx),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1, color: Color(0xFFE2E8F0)),
-                    Expanded(
-                      child: liveSaved.isEmpty
-                          ? const Center(
-                              child: Text(
-                                'No saved items in your watchlist yet.',
-                                style: TextStyle(
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            )
-                          : ListView.separated(
-                              controller: scrollController,
-                              padding: const EdgeInsets.all(16),
-                              itemCount: liveSaved.length,
-                              separatorBuilder: (context, index) =>
-                                  const SizedBox(height: 10),
-                              itemBuilder: (context, index) {
-                                final item = liveSaved[index];
-                                return ListTile(
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    side: const BorderSide(
-                                      color: Color(0xFFE2E8F0),
-                                    ),
-                                  ),
-                                  onTap: () {
-                                    Navigator.pop(ctx);
-                                    context.push('/listing/${item.id}');
-                                  },
-                                  title: Text(
-                                    item.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    '${formatInr(item.price)} • ${item.location}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  trailing: IconButton(
-                                    icon: const Icon(
-                                      Icons.favorite_rounded,
-                                      color: Color(0xFFDC2626),
-                                      size: 20,
-                                    ),
-                                    onPressed: () => modalRef
-                                        .read(watchlistProvider.notifier)
-                                        .toggle(item.id),
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                );
-              },
-            );
-          },
-        );
-      },
-    );
-  }
 
   void _showSafetyDialog(BuildContext context) {
     showDialog<void>(
@@ -214,20 +94,52 @@ class ProfileScreen extends ConsumerWidget {
     final sellerListings =
         ref.watch(sellerListingsStreamProvider(activeUid)).valueOrNull ?? [];
     final savedWatchlist = ref.watch(watchlistedListingsProvider);
+    final orders =
+        ref.watch(userOrdersStreamProvider).valueOrNull ?? const <OrderModel>[];
+    final ratingSummary = ref.watch(userRatingSummaryProvider(activeUid));
 
     final user = profileAsync.valueOrNull;
-    final displayName = user?.displayName ?? 'Anurag Jha';
-    final rollNumber = user?.rollNumber ?? '23UCS102';
-    final department = user?.department ?? 'BTech CSE';
-    final semester = user?.semester ?? '6th Semester';
-    final campusLocation = user?.campusLocation ?? 'Block B Hostel';
+    final rawName = (user?.displayName ?? '').trim();
+    final authName = (ref.watch(currentUserDisplayNameProvider) ?? '').trim();
+    final emailPrefix = (user?.email ?? ref.watch(currentUserEmailProvider) ?? '')
+        .split('@')
+        .first
+        .trim();
+    final displayName = rawName.isNotEmpty
+        ? rawName
+        : (authName.isNotEmpty
+              ? authName
+              : (emailPrefix.isNotEmpty ? emailPrefix : 'BUEST Student'));
+    final rawRoll = (user?.rollNumber ?? '').trim();
+    final rollNumber = rawRoll.isNotEmpty ? rawRoll : 'BUEST-ID';
+    final rawDept = (user?.department ?? '').trim();
+    final department = rawDept.isNotEmpty ? rawDept : 'BUEST Student';
+    final rawSem = (user?.semester ?? '').trim();
+    final semester = rawSem.isNotEmpty ? rawSem : 'Campus Member';
+    final rawLocation = (user?.campusLocation ?? '').trim();
+    final campusLocation = rawLocation.isNotEmpty ? rawLocation : 'BUEST Campus';
+
     final activeCount = sellerListings
         .where((l) => l.status == ListingStatus.active)
         .length;
     final soldCount = sellerListings
         .where((l) => l.status == ListingStatus.sold)
         .length;
-    final dealsDone = (user?.dealsCompleted ?? 12) + soldCount;
+    final completedOrders = orders
+        .where((o) => o.status == DealOrderStatus.completed)
+        .length;
+    final dealsDone = completedOrders > 0
+        ? completedOrders
+        : (user?.dealsCompleted ?? 0) + soldCount;
+
+    final hasSellerActivity =
+        orders.any((o) => o.sellerId == activeUid) || sellerListings.isNotEmpty;
+    final hasBuyerActivity = orders.any((o) => o.buyerId == activeUid);
+    final historySectionTitle = (hasSellerActivity && hasBuyerActivity)
+        ? 'Buyer & Seller History'
+        : (hasSellerActivity
+              ? 'Seller History'
+              : (hasBuyerActivity ? 'Buyer History' : 'Transaction History'));
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -309,31 +221,34 @@ class ProfileScreen extends ConsumerWidget {
                                 spacing: 6,
                                 runSpacing: 4,
                                 children: [
-                                  const VerifiedPill(
-                                    label: 'Verified BUEST Student',
+                                  VerifiedPill(
+                                    label: (user?.isVerified ?? true)
+                                        ? 'Verified BUEST Student'
+                                        : 'Pending ID Review',
                                     compact: true,
                                   ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF8FAFC),
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: const Color(0xFFE2E8F0),
+                                  if (campusLocation.isNotEmpty)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF8FAFC),
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(
+                                          color: const Color(0xFFE2E8F0),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        campusLocation,
+                                        style: const TextStyle(
+                                          color: Color(0xFF475569),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
-                                    child: Text(
-                                      campusLocation,
-                                      style: const TextStyle(
-                                        color: Color(0xFF475569),
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
                                 ],
                               ),
                             ],
@@ -378,7 +293,10 @@ class ProfileScreen extends ConsumerWidget {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Text(
-                                      (user?.rating ?? 4.9).toStringAsFixed(1),
+                                      ratingSummary.count > 0
+                                          ? ratingSummary.average
+                                                .toStringAsFixed(1)
+                                          : '--',
                                       style: const TextStyle(
                                         color: Color(0xFF0F172A),
                                         fontSize: 18,
@@ -386,17 +304,21 @@ class ProfileScreen extends ConsumerWidget {
                                       ),
                                     ),
                                     const SizedBox(width: 3),
-                                    const Icon(
+                                    Icon(
                                       Icons.star_rounded,
                                       size: 16,
-                                      color: Color(0xFFD97706),
+                                      color: ratingSummary.count > 0
+                                          ? const Color(0xFFD97706)
+                                          : const Color(0xFF94A3B8),
                                     ),
                                   ],
                                 ),
                                 const SizedBox(height: 2),
-                                const Text(
-                                  'Rating',
-                                  style: TextStyle(
+                                Text(
+                                  ratingSummary.count > 0
+                                      ? 'Rating (${ratingSummary.count})'
+                                      : 'No ratings',
+                                  style: const TextStyle(
                                     color: AppColors.textSecondary,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w500,
@@ -438,8 +360,7 @@ class ProfileScreen extends ConsumerWidget {
                           ),
                         ),
                         TextButton(
-                          onPressed: () =>
-                              _showWatchlistSheet(context, ref, savedWatchlist),
+                          onPressed: () => context.push('/watchlist'),
                           child: const Text('View all'),
                         ),
                       ],
@@ -501,6 +422,121 @@ class ProfileScreen extends ConsumerWidget {
 
               const SizedBox(height: 14),
 
+              // ── Role-Aware Transaction History Preview ───────────────
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '$historySectionTitle (${orders.length})',
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => context.push('/history'),
+                          child: const Text('View all'),
+                        ),
+                      ],
+                    ),
+                    if (orders.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6),
+                        child: Text(
+                          'Reservations, item handoffs, and received deals appear here once confirmed with a peer.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      )
+                    else
+                      ...orders.take(2).map((order) {
+                        final isBuyer = order.buyerId == activeUid;
+                        final peer = isBuyer
+                            ? order.sellerName
+                            : order.buyerName;
+                        final canRate =
+                            order.status == DealOrderStatus.completed &&
+                            (isBuyer
+                                ? !order.buyerRatedSeller
+                                : !order.sellerRatedBuyer);
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          onTap: () => context.push('/history'),
+                          leading: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: isBuyer
+                                  ? AppColors.buyingBadgeBg
+                                  : AppColors.sellingBadgeBg,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Icon(
+                              isBuyer
+                                  ? Icons.shopping_bag_outlined
+                                  : Icons.sell_outlined,
+                              size: 18,
+                              color: isBuyer
+                                  ? AppColors.buyingBadgeText
+                                  : AppColors.sellingBadgeText,
+                            ),
+                          ),
+                          title: Text(
+                            order.listingTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${isBuyer ? 'Bought from' : 'Sold to'} $peer • ${order.status.label}',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          trailing: canRate
+                              ? TextButton(
+                                  onPressed: () => showRatePeerDialog(
+                                    context: context,
+                                    ref: ref,
+                                    order: order,
+                                    currentUid: activeUid,
+                                  ),
+                                  child: const Text(
+                                    'Rate',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                ),
+                        );
+                      }),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
               // ── Menu List ────────────────────────────────────────────
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -536,8 +572,18 @@ class ProfileScreen extends ConsumerWidget {
                     _MenuItem(
                       icon: Icons.favorite_border_rounded,
                       label: 'Saved Watchlist (${savedWatchlist.length})',
-                      onTap: () =>
-                          _showWatchlistSheet(context, ref, savedWatchlist),
+                      onTap: () => context.push('/watchlist'),
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 62,
+                      endIndent: 16,
+                      color: Color(0xFFF1F5F9),
+                    ),
+                    _MenuItem(
+                      icon: Icons.receipt_long_outlined,
+                      label: historySectionTitle,
+                      onTap: () => context.push('/history'),
                     ),
                     const Divider(
                       height: 1,
@@ -558,12 +604,12 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                     _MenuItem(
                       icon: Icons.support_agent_outlined,
-                      label: 'Campus Helpdesk (support@buest.edu.in)',
+                      label: 'Campus Helpdesk (campuskart@gmail.com)',
                       onTap: () {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text(
-                              'Campus Helpdesk: support@buest.edu.in',
+                              'Campus Helpdesk: campuskart@gmail.com',
                             ),
                           ),
                         );

@@ -5,6 +5,7 @@ import 'package:campus_kart/src/core/constants/app_colors.dart';
 import 'package:campus_kart/src/core/utils/responsive.dart';
 import 'package:campus_kart/src/core/widgets/widgets.dart';
 import 'package:campus_kart/src/features/chat/presentation/providers/chat_providers.dart';
+import 'package:campus_kart/src/features/listings/presentation/providers/listing_providers.dart';
 import 'package:campus_kart/src/features/notifications/presentation/providers/notification_providers.dart';
 
 /// Root shell providing responsive navigation:
@@ -20,6 +21,7 @@ class MainShell extends ConsumerWidget {
     final isDesktop = Responsive.isDesktop(context);
     final unreadCount = ref.watch(totalUnreadCountProvider);
     final unreadAlerts = ref.watch(unreadNotificationsCountProvider);
+    final watchlistCount = ref.watch(watchlistProvider).length;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -28,6 +30,7 @@ class MainShell extends ConsumerWidget {
               navigationShell: navigationShell,
               unreadCount: unreadCount,
               unreadAlerts: unreadAlerts,
+              watchlistCount: watchlistCount,
             )
           : null,
       body: navigationShell,
@@ -234,11 +237,13 @@ class _DesktopTopNavBar extends StatelessWidget implements PreferredSizeWidget {
     required this.navigationShell,
     required this.unreadCount,
     required this.unreadAlerts,
+    required this.watchlistCount,
   });
 
   final StatefulNavigationShell navigationShell;
   final int unreadCount;
   final int unreadAlerts;
+  final int watchlistCount;
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
@@ -312,6 +317,23 @@ class _DesktopTopNavBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
 
                 const SizedBox(width: 12),
+
+                IconButton(
+                  tooltip: 'Saved Watchlist ($watchlistCount)',
+                  onPressed: () => context.push('/watchlist'),
+                  icon: Badge(
+                    isLabelVisible: watchlistCount > 0,
+                    label: Text('$watchlistCount'),
+                    backgroundColor: AppColors.primary,
+                    child: const Icon(
+                      Icons.favorite_border_rounded,
+                      color: Color(0xFF0F172A),
+                      size: 21,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 4),
 
                 IconButton(
                   tooltip: 'Alerts & Notifications',

@@ -11,6 +11,7 @@ import 'package:campus_kart/src/features/listings/data/ai_service.dart';
 import 'package:campus_kart/src/features/listings/data/listing_model.dart';
 import 'package:campus_kart/src/features/listings/presentation/providers/listing_providers.dart';
 import 'package:campus_kart/src/features/listings/presentation/widgets/listing_card.dart';
+import 'package:campus_kart/src/features/orders/presentation/providers/order_providers.dart';
 
 class ListingDetailScreen extends ConsumerStatefulWidget {
   const ListingDetailScreen({super.key, this.listingId});
@@ -35,7 +36,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
 
     final activeUid = ref.read(activeUserIdProvider);
     final activeName =
-        ref.read(currentUserDisplayNameProvider) ?? 'Anurag Jha';
+        ref.read(currentUserDisplayNameProvider) ?? 'BUEST Student';
 
     final chatId = await ref.read(chatRepositoryProvider).createOrGetChat(
           listing: item,
@@ -292,7 +293,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                           final activeUid = ref.read(activeUserIdProvider);
                           final activeName =
                               ref.read(currentUserDisplayNameProvider) ??
-                              'Anurag Jha';
+                              'BUEST Student';
                           final chatRepo = ref.read(chatRepositoryProvider);
                           final chatId = await chatRepo.createOrGetChat(
                             listing: item,
@@ -399,6 +400,15 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
 
     final isLiked = savedIds.contains(item.id);
     final isOwnListing = item.sellerId == activeUid;
+    final isReservedForViewer =
+        item.status == ListingStatus.reserved &&
+        (isOwnListing || item.reservedBuyerId == activeUid);
+    final isReservedForOther =
+        item.status == ListingStatus.reserved &&
+        item.reservedBuyerId.isNotEmpty &&
+        !isOwnListing &&
+        item.reservedBuyerId != activeUid;
+    final sellerRating = ref.watch(userRatingSummaryProvider(item.sellerId));
     final photos = item.photoUrls;
 
     return Scaffold(
@@ -853,12 +863,83 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                               color: AppColors.textSecondary,
                             ),
                           ),
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.star_rounded,
+                                size: 13.5,
+                                color: sellerRating.count > 0
+                                    ? const Color(0xFFD97706)
+                                    : const Color(0xFF94A3B8),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                sellerRating.count > 0
+                                    ? '${sellerRating.average.toStringAsFixed(1)} (${sellerRating.count} rating${sellerRating.count == 1 ? '' : 's'})'
+                                    : 'No peer ratings yet',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
               ),
+
+              if (item.status == ListingStatus.reserved) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isReservedForViewer
+                        ? const Color(0xFFFEF3C7)
+                        : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isReservedForViewer
+                          ? const Color(0xFFFDE68A)
+                          : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isReservedForViewer
+                            ? Icons.lock_clock_outlined
+                            : Icons.info_outline_rounded,
+                        size: 18,
+                        color: isReservedForViewer
+                            ? const Color(0xFF92400E)
+                            : const Color(0xFF475569),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          isReservedForViewer
+                              ? (isOwnListing
+                                    ? 'Reserved for your active buyer. Open Chat or History to mark handed over.'
+                                    : 'Reserved for you! Open Chat or History once you inspect and receive the item.')
+                              : 'This item is currently reserved for another student deal.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isReservedForViewer
+                                ? const Color(0xFF92400E)
+                                : const Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 96),
             ],
@@ -944,7 +1025,9 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                         child: SizedBox(
                           height: 48,
                           child: FilledButton.icon(
-                            onPressed: item.status == ListingStatus.sold
+                            onPressed:
+                                (item.status == ListingStatus.sold ||
+                                    isReservedForOther)
                                 ? null
                                 : () => _showDealSheet(context, item),
                             icon: const Icon(
@@ -954,7 +1037,9 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                             label: Text(
                               item.status == ListingStatus.sold
                                   ? 'Item Sold'
-                                  : 'Meetup Deal',
+                                  : (isReservedForOther
+                                        ? 'Reserved'
+                                        : 'Meetup Deal'),
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13.5,

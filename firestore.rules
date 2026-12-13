@@ -66,7 +66,7 @@ service cloud.firestore {
       allow create: if isActiveAccount() && (
         isModerator() || (
           request.resource.data.senderUid == request.auth.uid &&
-          request.resource.data.type in ['message', 'listing'] &&
+          request.resource.data.type in ['message', 'listing', 'account'] &&
           request.resource.data.recipientUid is string &&
           request.resource.data.recipientUid.size() > 0 &&
           request.resource.data.title is string &&
@@ -120,6 +120,12 @@ service cloud.firestore {
             resource.data.get('moderationStatus', null) &&
           request.resource.data.get('moderationNote', null) ==
             resource.data.get('moderationNote', null)
+        ) ||
+        (
+          resource.data.status == 'reserved' &&
+          resource.data.get('reservedBuyerId', '') == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+          request.resource.data.status == 'sold'
         )
       );
       allow delete: if isActiveAccount() &&
@@ -152,10 +158,53 @@ service cloud.firestore {
           request.resource.data.text is string &&
           request.resource.data.text.size() > 0 &&
           request.resource.data.text.size() <= 2000;
-        allow update: if isActiveAccount() &&
-          request.auth.uid == resource.data.senderId;
+        allow update: if isActiveAccount() && (
+          request.auth.uid == resource.data.senderId ||
+          (
+            request.auth.uid != resource.data.senderId &&
+            request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isSeen', 'seenAt']) &&
+            request.resource.data.isSeen == true
+          )
+        );
         allow delete: if isModerator();
       }
+    }
+
+    match /orders/{orderId} {
+      allow read: if isModerator() ||
+        (isActiveAccount() && request.auth.uid in resource.data.participants);
+      allow create: if isActiveAccount() &&
+        request.resource.data.participants is list &&
+        request.resource.data.participants.size() == 2 &&
+        request.auth.uid in request.resource.data.participants &&
+        request.resource.data.sellerId == request.auth.uid &&
+        request.resource.data.buyerId != request.resource.data.sellerId;
+      allow update: if isModerator() || (
+        isActiveAccount() &&
+        request.auth.uid in resource.data.participants &&
+        request.resource.data.participants == resource.data.participants &&
+        request.resource.data.buyerId == resource.data.buyerId &&
+        request.resource.data.sellerId == resource.data.sellerId &&
+        request.resource.data.listingId == resource.data.listingId
+      );
+      allow delete: if isModerator();
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if isActiveAccount();
+      allow create: if isActiveAccount() &&
+        request.resource.data.raterUid == request.auth.uid &&
+        request.resource.data.targetUid is string &&
+        request.resource.data.targetUid != request.auth.uid &&
+        request.resource.data.rating is number &&
+        request.resource.data.rating >= 1 &&
+        request.resource.data.rating <= 5 &&
+        exists(/databases/$(database)/documents/orders/$(request.resource.data.orderId)) &&
+        get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status == 'completed' &&
+        request.auth.uid in get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.participants &&
+        request.resource.data.targetUid in get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.participants;
+      allow update, delete: if isModerator();
     }
 
     match /reports/{reportId} {

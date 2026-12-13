@@ -19,37 +19,48 @@ class ListingCard extends ConsumerWidget {
     final savedIds = ref.watch(watchlistProvider);
     final isSaved = savedIds.contains(listing.id);
 
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => context.push('/listing/${listing.id}'),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border, width: 1),
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0D0F172A),
+            blurRadius: 12,
+            offset: Offset(0, 4),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Image Container with status & watchlist toggle ────────
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Container(
-                      color: AppColors.background,
-                      child: listing.photoUrls.isNotEmpty
-                          ? SmartListingImage(
-                              source: listing.photoUrls.first,
-                              fit: BoxFit.cover,
-                              errorWidget: _ImageFallback(
-                                category: listing.category,
-                              ),
-                            )
-                          : _ImageFallback(category: listing.category),
-                    ),
+        ],
+      ),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => context.push('/listing/${listing.id}'),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFDCE7F7), width: 1.2),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // ── Image Container with status & watchlist toggle ────────
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Container(
+                        color: const Color(0xFFEFF6FF),
+                        child: listing.photoUrls.isNotEmpty
+                            ? SmartListingImage(
+                                source: listing.photoUrls.first,
+                                fit: BoxFit.cover,
+                                errorWidget: _ImageFallback(
+                                  category: listing.category,
+                                ),
+                              )
+                            : _ImageFallback(category: listing.category),
+                      ),
 
                     // Status or Featured Badge (top-left)
                     if (listing.status != ListingStatus.active)
@@ -108,7 +119,8 @@ class ListingCard extends ConsumerWidget {
               const Divider(height: 1, thickness: 1, color: AppColors.divider),
 
               // ── Item Information ──────────────────────────────────────
-              Padding(
+              Container(
+                color: const Color(0xFFFCFDFF),
                 padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,27 +128,48 @@ class ListingCard extends ConsumerWidget {
                   children: [
                     Row(
                       children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            listing.category,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.primaryDark,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
                         const Icon(
                           Icons.location_on_outlined,
-                          size: 11.5,
+                          size: 11,
                           color: AppColors.textMuted,
                         ),
-                        const SizedBox(width: 3),
+                        const SizedBox(width: 2),
                         Expanded(
                           child: Text(
-                            '${listing.category} • ${listing.location}',
+                            listing.location,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: AppColors.textMuted,
-                              fontSize: 10.5,
+                              fontSize: 10,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 5),
                     Text(
                       listing.title,
                       maxLines: 2,
@@ -144,7 +177,7 @@ class ListingCard extends ConsumerWidget {
                       style: const TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                         height: 1.25,
                       ),
                     ),
@@ -154,10 +187,20 @@ class ListingCard extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Flexible(
-                          child: PriceText(
-                            amount: listing.price,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: PriceText(
+                              amount: listing.price,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -174,6 +217,7 @@ class ListingCard extends ConsumerWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

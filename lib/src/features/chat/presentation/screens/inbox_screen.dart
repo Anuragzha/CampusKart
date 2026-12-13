@@ -394,7 +394,9 @@ class _ChatThreadTile extends StatelessWidget {
                     ],
                     const SizedBox(height: 3),
                     Text(
-                      thread.lastMessage,
+                      thread.lastMessage.isNotEmpty
+                          ? thread.lastMessage
+                          : 'Tap to start messaging ${peerName.split(' ').first}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -402,6 +404,9 @@ class _ChatThreadTile extends StatelessWidget {
                             ? const Color(0xFF0F172A)
                             : const Color(0xFF64748B),
                         fontSize: 12.5,
+                        fontStyle: thread.lastMessage.isEmpty
+                            ? FontStyle.italic
+                            : FontStyle.normal,
                         fontWeight: unread > 0
                             ? FontWeight.w600
                             : FontWeight.w400,

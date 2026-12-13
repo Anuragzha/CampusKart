@@ -30,6 +30,15 @@ abstract class ChatRepository {
   /// Mark all messages as read for [uid] in [chatId].
   Future<void> markAsRead({required String chatId, required String uid});
 
+  /// Mark peer messages in [chatId] as seen by [viewerUid] and send a
+  /// one-time seen alert if unseen peer messages were transitioned.
+  Future<bool> markMessagesAsSeen({
+    required String chatId,
+    required String viewerUid,
+    required String viewerName,
+    ChatModel? chat,
+  });
+
   /// Create a new chat thread. Returns the generated chatId.
   Future<String> createChat(ChatModel chat);
 
@@ -400,6 +409,31 @@ class MockChatRepository implements ChatRepository {
   }
 
   @override
+  Future<bool> markMessagesAsSeen({
+    required String chatId,
+    required String viewerUid,
+    required String viewerName,
+    ChatModel? chat,
+  }) async {
+    final list = _messages[chatId];
+    var changed = false;
+    if (list != null) {
+      final now = DateTime.now();
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].senderId != viewerUid && !list[i].isSeen) {
+          list[i] = list[i].copyWith(isSeen: true, seenAt: now);
+          changed = true;
+        }
+      }
+      if (changed) {
+        _notifyMessages(chatId);
+      }
+    }
+    await markAsRead(chatId: chatId, uid: viewerUid);
+    return changed;
+  }
+
+  @override
   Future<String> createChat(ChatModel chat) async {
     final newId = chat.chatId.isNotEmpty
         ? chat.chatId
@@ -415,7 +449,7 @@ class MockChatRepository implements ChatRepository {
   Future<String> createOrGetChat({
     required ListingModel listing,
     required String buyerId,
-    String buyerName = 'Anurag Jha',
+    String buyerName = 'BUEST Student',
   }) async {
     for (final existing in _chats) {
       if (existing.listingId == listing.id &&
@@ -438,22 +472,13 @@ class MockChatRepository implements ChatRepository {
       buyerName: buyerName,
       sellerName: listing.sellerName,
       meetupSpot: listing.location,
-      lastMessage: 'Inquiry started for ${listing.title}',
+      lastMessage: '',
       lastTimestamp: now,
       unreadCounts: {buyerId: 0, listing.sellerId: 0},
     );
 
     _chats.insert(0, thread);
-    _messages[newId] = [
-      MessageModel(
-        messageId: 'msg-init-${now.microsecondsSinceEpoch}',
-        senderId: listing.sellerId,
-        text:
-            'Hi $buyerName, this ${listing.title} is listed at ₹${listing.price.toStringAsFixed(0)} near ${listing.location}. Ask any questions here.',
-        timestamp: now,
-        isAiSuggested: false,
-      ),
-    ];
+    _messages[newId] = [];
     _notifyChats();
     _notifyMessages(newId);
     return newId;
@@ -584,6 +609,68 @@ class FirestoreChatRepository implements ChatRepository {
   }
 
   @override
+  Future<bool> markMessagesAsSeen({
+    required String chatId,
+    required String viewerUid,
+    required String viewerName,
+    ChatModel? chat,
+  }) async {
+    if (chatId.isEmpty || viewerUid.isEmpty) return false;
+
+    final snap = await _messagesRef(chatId)
+        .orderBy('timestamp', descending: true)
+        .limit(30)
+        .get();
+
+    final unseenDocs = snap.docs.where((doc) {
+      final data = doc.data();
+      final senderId = data['senderId'] as String? ?? '';
+      return senderId.isNotEmpty &&
+          senderId != viewerUid &&
+          data['isSeen'] != true;
+    }).toList();
+
+    final batch = _firestore.batch();
+    for (final doc in unseenDocs) {
+      batch.update(doc.reference, {
+        'isSeen': true,
+        'seenAt': FieldValue.serverTimestamp(),
+      });
+    }
+    batch.update(_chatsRef.doc(chatId), {'unreadCounts.$viewerUid': 0});
+    await batch.commit();
+
+    if (unseenDocs.isEmpty) return false;
+
+    final peerUid = (chat != null && chat.otherUid(viewerUid).isNotEmpty)
+        ? chat.otherUid(viewerUid)
+        : (unseenDocs.first.data()['senderId'] as String? ?? '');
+    if (peerUid.isNotEmpty && peerUid != viewerUid) {
+      final itemTitle = (chat?.listingTitle.isNotEmpty ?? false)
+          ? chat!.listingTitle
+          : 'your listing';
+      final safeViewer = viewerName.trim().isEmpty ? 'Campus Peer' : viewerName;
+      final rawTitle = 'Message seen by $safeViewer';
+      final rawBody = '$safeViewer viewed your message on "$itemTitle".';
+      try {
+        await _firestore.collection('notifications').add({
+          'recipientUid': peerUid,
+          'senderUid': viewerUid,
+          'title': rawTitle.length > 120
+              ? rawTitle.substring(0, 120)
+              : rawTitle,
+          'body': rawBody.length > 280 ? rawBody.substring(0, 280) : rawBody,
+          'type': 'message',
+          'route': '/chat/$chatId',
+          'isRead': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+    }
+    return true;
+  }
+
+  @override
   Future<String> createChat(ChatModel chat) async {
     final ref = await _chatsRef.add(chat.toMap());
     return ref.id;
@@ -610,7 +697,6 @@ class FirestoreChatRepository implements ChatRepository {
     }
 
     final now = DateTime.now();
-    final initialText = 'Inquiry started for ${listing.title}';
     final chatRef = await _chatsRef.add(
       ChatModel(
         chatId: '',
@@ -624,42 +710,11 @@ class FirestoreChatRepository implements ChatRepository {
         buyerName: buyerName,
         sellerName: listing.sellerName,
         meetupSpot: listing.location,
-        lastMessage: initialText,
+        lastMessage: '',
         lastTimestamp: now,
-        unreadCounts: {buyerId: 0, listing.sellerId: 1},
+        unreadCounts: {buyerId: 0, listing.sellerId: 0},
       ).toMap(),
     );
-
-    await _messagesRef(chatRef.id).add(
-      MessageModel(
-        messageId: '',
-        senderId: buyerId,
-        text:
-            'Hi ${listing.sellerName}, is "${listing.title}" still available near ${listing.location}?',
-        timestamp: now,
-        isAiSuggested: false,
-      ).toMap(),
-    );
-
-    if (listing.sellerId.isNotEmpty && listing.sellerId != buyerId) {
-      final safeTitle = 'New inquiry from $buyerName';
-      final rawBody =
-          'Interested in "${listing.title}" near ${listing.location}.';
-      try {
-        await _firestore.collection('notifications').add({
-          'recipientUid': listing.sellerId,
-          'senderUid': buyerId,
-          'title': safeTitle.length > 120
-              ? safeTitle.substring(0, 120)
-              : safeTitle,
-          'body': rawBody.length > 280 ? rawBody.substring(0, 280) : rawBody,
-          'type': 'message',
-          'route': '/chat/${chatRef.id}',
-          'isRead': false,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-      } catch (_) {}
-    }
 
     return chatRef.id;
   }
