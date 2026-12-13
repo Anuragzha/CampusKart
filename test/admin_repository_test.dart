@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_kart/src/features/admin/data/admin_repository.dart';
 import 'package:campus_kart/src/features/chat/data/chat_model.dart';
 import 'package:campus_kart/src/features/listings/data/listing_model.dart';
+import 'package:campus_kart/src/features/notifications/data/notification_model.dart';
+import 'package:campus_kart/src/features/notifications/data/notification_repository.dart';
 import 'package:campus_kart/src/features/profile/data/user_model.dart';
 
 void main() {
@@ -61,6 +63,39 @@ void main() {
     }, 'chat-1');
 
     expect(chat.unreadCounts['u1'], 2);
+  });
+
+  test('AppNotificationModel and MockNotificationRepository manage unread alerts', () async {
+    final parsed = AppNotificationModel.fromMap({
+      'recipientUid': 'u1',
+      'title': 'Message from Kabir',
+      'body': 'Is the calculator available?',
+      'type': 'message',
+      'isRead': 'false',
+      'createdAt': '2026-12-13T10:00:00Z',
+    }, 'notif-1');
+    expect(parsed.type, CampusNotificationType.message);
+    expect(parsed.isRead, isFalse);
+
+    final repo = MockNotificationRepository();
+    addTearDown(repo.dispose);
+
+    await repo.sendNotification(
+      AppNotificationModel(
+        id: 'notif-test',
+        recipientUid: 'current-user',
+        title: 'Test Alert',
+        body: 'Listing approved',
+        type: CampusNotificationType.moderation,
+        createdAt: DateTime.now(),
+      ),
+    );
+    final items = await repo.watchNotifications('current-user').first;
+    expect(items.any((e) => e.id == 'notif-test'), isTrue);
+
+    await repo.markAllAsRead('current-user');
+    final afterRead = await repo.watchNotifications('current-user').first;
+    expect(afterRead.every((e) => e.isRead), isTrue);
   });
 }
 

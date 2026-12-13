@@ -230,21 +230,29 @@ class _CategoryDistributionCard extends StatelessWidget {
       title: 'Category Distribution',
       subtitle: 'Active campus inventory across BUEST student categories',
       trailing: AdminStatusPill.neutral(
-        fromBackend ? 'API Synced' : 'Local Snapshot',
+        fromBackend ? 'Live Cloud Data' : 'Demo Snapshot',
       ),
-      child: Column(
-        children: [
-          for (var i = 0; i < entries.length; i++) ...[
-            _CategoryBarRow(
-              category: entries[i].key,
-              count: entries[i].value,
-              total: total == 0 ? 1 : total,
-              color: barColors[i % barColors.length],
+      child: entries.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                'No live listings recorded yet. Category distribution updates automatically when students post items.',
+                style: TextStyle(fontSize: 13, color: AdminPalette.textMuted),
+              ),
+            )
+          : Column(
+              children: [
+                for (var i = 0; i < entries.length; i++) ...[
+                  _CategoryBarRow(
+                    category: entries[i].key,
+                    count: entries[i].value,
+                    total: total == 0 ? 1 : total,
+                    color: barColors[i % barColors.length],
+                  ),
+                  if (i != entries.length - 1) const SizedBox(height: 12),
+                ],
+              ],
             ),
-            if (i != entries.length - 1) const SizedBox(height: 12),
-          ],
-        ],
-      ),
     );
   }
 }

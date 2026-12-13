@@ -256,10 +256,14 @@ class KpiMetricCard extends StatelessWidget {
 
     if (onTap == null) return content;
 
-    return InkWell(
-      onTap: onTap,
+    return Material(
+      color: AdminPalette.surface,
       borderRadius: BorderRadius.circular(12),
-      child: content,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: content,
+      ),
     );
   }
 }

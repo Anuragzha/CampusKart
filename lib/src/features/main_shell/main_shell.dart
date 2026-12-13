@@ -5,6 +5,7 @@ import 'package:campus_kart/src/core/constants/app_colors.dart';
 import 'package:campus_kart/src/core/utils/responsive.dart';
 import 'package:campus_kart/src/core/widgets/widgets.dart';
 import 'package:campus_kart/src/features/chat/presentation/providers/chat_providers.dart';
+import 'package:campus_kart/src/features/notifications/presentation/providers/notification_providers.dart';
 
 /// Root shell providing responsive navigation:
 /// - Top Navigation Header on Desktop (width >= 900)
@@ -18,6 +19,7 @@ class MainShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isDesktop = Responsive.isDesktop(context);
     final unreadCount = ref.watch(totalUnreadCountProvider);
+    final unreadAlerts = ref.watch(unreadNotificationsCountProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -25,6 +27,7 @@ class MainShell extends ConsumerWidget {
           ? _DesktopTopNavBar(
               navigationShell: navigationShell,
               unreadCount: unreadCount,
+              unreadAlerts: unreadAlerts,
             )
           : null,
       body: navigationShell,
@@ -230,10 +233,12 @@ class _DesktopTopNavBar extends StatelessWidget implements PreferredSizeWidget {
   const _DesktopTopNavBar({
     required this.navigationShell,
     required this.unreadCount,
+    required this.unreadAlerts,
   });
 
   final StatefulNavigationShell navigationShell;
   final int unreadCount;
+  final int unreadAlerts;
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
@@ -306,7 +311,24 @@ class _DesktopTopNavBar extends StatelessWidget implements PreferredSizeWidget {
                   onTap: () => _onTap(3),
                 ),
 
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
+
+                IconButton(
+                  tooltip: 'Alerts & Notifications',
+                  onPressed: () => context.push('/notifications'),
+                  icon: Badge(
+                    isLabelVisible: unreadAlerts > 0,
+                    label: Text('$unreadAlerts'),
+                    backgroundColor: const Color(0xFFDC2626),
+                    child: const Icon(
+                      Icons.notifications_none_rounded,
+                      color: Color(0xFF0F172A),
+                      size: 22,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 8),
 
                 FilledButton.icon(
                   onPressed: () => context.push('/create-listing'),

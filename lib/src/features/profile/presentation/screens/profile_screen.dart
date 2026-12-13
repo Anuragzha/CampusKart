@@ -511,6 +511,17 @@ class ProfileScreen extends ConsumerWidget {
                 child: Column(
                   children: [
                     _MenuItem(
+                      icon: Icons.notifications_none_rounded,
+                      label: 'Alerts & Push Notifications',
+                      onTap: () => context.push('/notifications'),
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 62,
+                      endIndent: 16,
+                      color: Color(0xFFF1F5F9),
+                    ),
+                    _MenuItem(
                       icon: Icons.inventory_2_outlined,
                       label: 'Manage My Listings',
                       onTap: () => context.go('/my-listings'),

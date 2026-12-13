@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:campus_kart/src/core/constants/app_colors.dart';
+import 'package:campus_kart/src/core/services/firebase_runtime.dart';
 import 'package:campus_kart/src/core/utils/responsive.dart';
 import 'package:campus_kart/src/core/widgets/widgets.dart';
 import 'package:campus_kart/src/features/listings/presentation/providers/listing_providers.dart';
 import 'package:campus_kart/src/features/listings/presentation/widgets/category_filter_bar.dart';
 import 'package:campus_kart/src/features/listings/presentation/widgets/listing_card.dart';
+import 'package:campus_kart/src/features/notifications/presentation/providers/notification_providers.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -92,6 +94,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final searchQuery = ref.watch(searchQueryProvider);
     final sortOrder = ref.watch(sortOrderProvider);
     final watchlistCount = ref.watch(watchlistProvider).length;
+    final unreadAlerts = ref.watch(unreadNotificationsCountProvider);
+    final pushEnabled = ref.watch(pushEnabledProvider);
+    final pushBannerDismissed = ref.watch(pushBannerDismissedProvider);
+    final isDemo = ref.watch(demoModeProvider);
     final isDesktop = Responsive.isDesktop(context);
     final horizontalPadding = Responsive.getScreenPadding(context);
 
@@ -120,6 +126,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     wordmarkSize: 17,
                   ),
                   actions: [
+                    IconButton(
+                      tooltip: 'Alerts ($unreadAlerts unread)',
+                      icon: Badge(
+                        isLabelVisible: unreadAlerts > 0,
+                        label: Text('$unreadAlerts'),
+                        backgroundColor: const Color(0xFFDC2626),
+                        child: const Icon(
+                          Icons.notifications_none_rounded,
+                          color: Color(0xFF0F172A),
+                          size: 22,
+                        ),
+                      ),
+                      onPressed: () => context.push('/notifications'),
+                    ),
                     IconButton(
                       tooltip: 'Saved Watchlist ($watchlistCount)',
                       icon: Badge(
@@ -232,14 +252,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               if (searchQuery.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: horizontalPadding.copyWith(top: 2, bottom: 14),
+                    padding: horizontalPadding.copyWith(top: 2, bottom: 12),
                     child: Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFF1E293B)),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF0B1F3A), Color(0xFF15345E)],
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFF1E3A5F)),
                       ),
                       child: Row(
                         children: [
@@ -267,15 +291,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 Text(
                                   'Meet at Library or Cafeteria. Pay via UPI or cash after inspection.',
                                   style: TextStyle(
-                                    color: Color(0xFF94A3B8),
+                                    color: Color(0xFFCBD5E1),
                                     fontSize: 12,
+                                    height: 1.4,
                                   ),
                                 ),
                               ],
                             ),
                           ),
                           const SizedBox(width: 14),
-                          FilledButton(
+                          FilledButton.icon(
                             onPressed: () => context.push('/create-listing'),
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.primary,
@@ -288,8 +313,109 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                             ),
-                            child: const Text(
+                            icon: const Icon(Icons.add_rounded, size: 17),
+                            label: const Text(
                               'Sell Item',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+              // ── Optional Push Alerts Opt-In Card ──────────────────────
+              if (isFirebaseReady &&
+                  !isDemo &&
+                  !pushEnabled &&
+                  !pushBannerDismissed &&
+                  searchQuery.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: horizontalPadding.copyWith(top: 0, bottom: 12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.notifications_active_outlined,
+                            color: AppColors.primary,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'Enable push alerts for buyer messages & approvals.',
+                              style: TextStyle(
+                                color: Color(0xFF0F172A),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => ref
+                                .read(pushBannerDismissedProvider.notifier)
+                                .state = true,
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Later',
+                              style: TextStyle(
+                                color: Color(0xFF64748B),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          FilledButton(
+                            onPressed: () async {
+                              final ok = await ref
+                                  .read(pushNotificationServiceProvider)
+                                  .enableAndSync();
+                              ref.read(pushEnabledProvider.notifier).state = ok;
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    ok
+                                        ? 'Push alerts enabled on this device.'
+                                        : 'Allow notifications in browser/app settings.',
+                                  ),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            child: const Text(
+                              'Enable',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -427,7 +553,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       crossAxisCount: Responsive.getGridColumnCount(context),
                       crossAxisSpacing: 12,
                       mainAxisSpacing: 12,
-                      childAspectRatio: 0.72,
+                      childAspectRatio: isDesktop ? 0.76 : 0.70,
                     ),
                     delegate: SliverChildBuilderDelegate(
                       (context, index) => ListingCard(listing: listings[index]),

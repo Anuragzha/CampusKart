@@ -54,6 +54,16 @@ service cloud.firestore {
           resource.data.get('isSuspended', false)
       );
       allow delete: if isOwner(userId) || isModerator();
+
+      match /devices/{deviceId} {
+        allow read, create, update, delete: if isOwner(userId);
+      }
+    }
+
+    match /notifications/{notificationId} {
+      allow create: if isActiveAccount();
+      allow read, update, delete: if isActiveAccount() &&
+        (resource.data.recipientUid == request.auth.uid || isModerator());
     }
 
     match /listings/{listingId} {

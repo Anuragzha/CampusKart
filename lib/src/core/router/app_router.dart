@@ -15,6 +15,7 @@ import 'package:campus_kart/src/features/listings/presentation/screens/home_scre
 import 'package:campus_kart/src/features/listings/presentation/screens/listing_detail_screen.dart';
 import 'package:campus_kart/src/features/listings/presentation/screens/my_listings_screen.dart';
 import 'package:campus_kart/src/features/main_shell/main_shell.dart';
+import 'package:campus_kart/src/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:campus_kart/src/features/profile/presentation/screens/profile_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -97,6 +98,12 @@ abstract final class AppRouter {
           final chatId = state.pathParameters['chatId'] ?? '';
           return ChatScreen(chatId: chatId);
         },
+      ),
+      GoRoute(
+        path: '/notifications',
+        name: 'notifications',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const NotificationsScreen(),
       ),
 
       // ── Main Shell with persistent bottom navigation ─────────────────────

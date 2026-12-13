@@ -530,9 +530,17 @@ class FirestoreChatRepository implements ChatRepository {
     final chatRef = _chatsRef.doc(chatId);
     final chatSnap = await chatRef.get();
     String? recipientUid;
+    String senderDisplayName = 'CampusKart Peer';
+    String listingTitle = 'Campus Listing';
     if (chatSnap.exists) {
       final chat = ChatModel.fromDocumentSnapshot(chatSnap);
       recipientUid = chat.otherUid(message.senderId);
+      senderDisplayName = message.senderId == chat.buyerId
+          ? chat.buyerName
+          : chat.sellerName;
+      if (chat.listingTitle.isNotEmpty) {
+        listingTitle = chat.listingTitle;
+      }
     }
 
     final batch = _firestore.batch();
@@ -549,6 +557,20 @@ class FirestoreChatRepository implements ChatRepository {
     batch.update(chatRef, updateData);
 
     await batch.commit();
+
+    if (recipientUid != null && recipientUid.isNotEmpty) {
+      try {
+        await _firestore.collection('notifications').add({
+          'recipientUid': recipientUid,
+          'title': 'Message from $senderDisplayName',
+          'body': '$listingTitle: ${message.text}',
+          'type': 'message',
+          'route': '/chat/$chatId',
+          'isRead': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+    }
   }
 
   @override
@@ -613,6 +635,21 @@ class FirestoreChatRepository implements ChatRepository {
         isAiSuggested: false,
       ).toMap(),
     );
+
+    if (listing.sellerId.isNotEmpty && listing.sellerId != buyerId) {
+      try {
+        await _firestore.collection('notifications').add({
+          'recipientUid': listing.sellerId,
+          'title': 'New inquiry from $buyerName',
+          'body':
+              'Interested in "${listing.title}" near ${listing.location}.',
+          'type': 'message',
+          'route': '/chat/${chatRef.id}',
+          'isRead': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+    }
 
     return chatRef.id;
   }

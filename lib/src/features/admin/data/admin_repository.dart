@@ -951,6 +951,8 @@ class AdminRepository {
       if (!_isDemoMode && isFirebaseReady) {
         firestoreSynced = await _syncModerationToFirestore(
           listingId: listingId,
+          sellerId: current.listing.sellerId,
+          listingTitle: current.listing.title,
           targetStatus: targetStatus,
           updatedDescription: updatedListing.description,
           moderatorName: moderatorName,
@@ -1014,6 +1016,21 @@ class AdminRepository {
       await FirebaseFirestore.instance.collection('users').doc(uid).update({
         'isVerified': nextVerified,
       });
+      try {
+        await FirebaseFirestore.instance.collection('notifications').add({
+          'recipientUid': uid,
+          'title': nextVerified
+              ? 'BUEST Student ID Verified'
+              : 'Student Verification Updated',
+          'body': nextVerified
+              ? 'Your BUEST student badge is now active on CampusKart.'
+              : 'Your student verification was revoked by a moderator.',
+          'type': 'account',
+          'route': '/profile',
+          'isRead': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
     }
   }
 
@@ -1199,6 +1216,8 @@ class AdminRepository {
 
   Future<bool> _syncModerationToFirestore({
     required String listingId,
+    required String sellerId,
+    required String listingTitle,
     required ModerationStatus targetStatus,
     required String updatedDescription,
     required String moderatorName,
@@ -1235,6 +1254,19 @@ class AdminRepository {
         'note': note,
         'timestamp': FieldValue.serverTimestamp(),
       });
+      if (sellerId.isNotEmpty) {
+        try {
+          await db.collection('notifications').add({
+            'recipientUid': sellerId,
+            'title': 'Listing ${targetStatus.label}: $listingTitle',
+            'body': note,
+            'type': 'moderation',
+            'route': '/my-listings',
+            'isRead': false,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        } catch (_) {}
+      }
       return true;
     } catch (e) {
       debugPrint('Firestore moderation sync failed: $e');
