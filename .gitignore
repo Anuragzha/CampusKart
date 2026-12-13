@@ -17,8 +17,9 @@ firebase-debug.log
 firestore-debug.log
 .firebase/
 
-# Private Documentation (kept local, excluded from GitHub)
+# Private Documentation & Presentations (kept local, excluded from GitHub)
 docs/
+*.pptx
 ~$*
 
 # Python & Backend
