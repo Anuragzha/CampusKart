@@ -31,7 +31,6 @@ abstract final class AppStrings {
   static const String alreadyHaveAccount = 'Already have an account?';
   static const String signOut = 'Sign out';
   static const String campusEmailHint = 'e.g. aarav.23ucs102@baddiuniv.ac.in';
-  static const String quickDemoLogin = 'Continue with Demo Student';
 
   // ── Listings ────────────────────────────────────────────────────────────
   static const String listings = 'Listings';

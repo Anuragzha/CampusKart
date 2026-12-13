@@ -496,10 +496,7 @@ class AdminShell extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      if (session?.isDemo == true)
-                        AdminStatusPill.warning('Demo Showcase Data')
-                      else
-                        AdminStatusPill.info('Live Firestore Data'),
+                      AdminStatusPill.info('Live Firestore Data'),
                       const SizedBox(width: 8),
                       OutlinedButton.icon(
                         onPressed: () async {

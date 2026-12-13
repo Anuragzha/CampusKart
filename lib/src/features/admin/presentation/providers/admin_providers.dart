@@ -184,20 +184,6 @@ class AdminAuthNotifier extends StateNotifier<AdminSession?> {
     return null;
   }
 
-  void signInDemoModerator() {
-    _ref.read(adminRepositoryProvider).loadDemoData();
-    state = AdminSession(
-      id: 'mod-demo-01',
-      name: 'Dr. Vikram Rana',
-      email: 'moderator@buest.edu.in',
-      role: 'Senior Moderator (Demo)',
-      department: 'BUEST CampusKart Trust & Safety',
-      authenticatedAt: DateTime.now(),
-      isDemo: true,
-    );
-    _syncAllDataProviders();
-  }
-
   Future<void> refreshLive() async {
     final session = state;
     if (session == null) return;

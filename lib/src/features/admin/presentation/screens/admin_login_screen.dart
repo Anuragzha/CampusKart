@@ -52,11 +52,6 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
     context.go('/admin/overview');
   }
 
-  void _handleDemoSignIn() {
-    ref.read(adminAuthProvider.notifier).signInDemoModerator();
-    context.go('/admin/overview');
-  }
-
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
@@ -266,51 +261,6 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                     'Sign In as Moderator',
                     style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
                   ),
-          ),
-          const SizedBox(height: 12),
-          const Row(
-            children: [
-              Expanded(child: Divider(color: AdminPalette.border)),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                child: Text(
-                  'DEMO WORKSPACE',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.6,
-                    color: AdminPalette.textMuted,
-                  ),
-                ),
-              ),
-              Expanded(child: Divider(color: AdminPalette.border)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _isSigningIn ? null : _handleDemoSignIn,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AdminPalette.accentDark,
-              backgroundColor: AdminPalette.accentSurface,
-              side: BorderSide(
-                color: AdminPalette.accent.withValues(alpha: 0.35),
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            icon: const Icon(Icons.bolt_rounded, size: 18),
-            label: const Text(
-              'Quick Demo Admin Entry',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(height: 14),
-          const Text(
-            'Demo session uses Dr. Vikram Rana (Senior Moderator) with live FastAPI fallback.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, color: AdminPalette.textMuted),
           ),
         ],
       ),

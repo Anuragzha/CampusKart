@@ -21,14 +21,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Verify editorial Login screen elements
+    // 1. Verify editorial Login screen elements (no demo bypass button)
     expect(find.text('CampusKart'), findsAtLeast(1));
     expect(find.text('BUEST Verified Student Marketplace'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
-    expect(find.text('Quick Demo Access (BUEST Student)'), findsOneWidget);
+    expect(find.text('Quick Demo Access (BUEST Student)'), findsNothing);
 
-    // 2. Tap Quick Demo Access to enter Home marketplace
-    await tester.tap(find.text('Quick Demo Access (BUEST Student)'));
+    // 2. Sign in via form fields using in-memory test AuthRepository
+    final textFields = find.byType(TextFormField);
+    await tester.enterText(textFields.at(0), '23ucs102@buest.edu.in');
+    await tester.enterText(textFields.at(1), 'testpass123');
+    await tester.tap(find.text('Sign In'));
     await tester.pumpAndSettle();
 
     // Verify Home & navigation dock loaded

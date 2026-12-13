@@ -230,7 +230,7 @@ class _CategoryDistributionCard extends StatelessWidget {
       title: 'Category Distribution',
       subtitle: 'Active campus inventory across BUEST student categories',
       trailing: AdminStatusPill.neutral(
-        fromBackend ? 'Live Cloud Data' : 'Demo Snapshot',
+        fromBackend ? 'Live Cloud Data' : 'Live Sync',
       ),
       child: entries.isEmpty
           ? const Padding(

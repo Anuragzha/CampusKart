@@ -86,17 +86,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  Future<void> _demoBypass() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    ref.read(demoModeProvider.notifier).state = true;
-    await ref.read(authRepositoryProvider).signInAsDemoStudent();
-    if (mounted) context.go('/home');
-  }
-
   Future<void> _showForgotPasswordDialog() async {
     final resetController = TextEditingController(
       text: _emailController.text.trim(),
@@ -389,57 +378,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
-                            ),
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          const Row(
-                            children: [
-                              Expanded(child: Divider(color: Color(0xFFE2E8F0))),
-                              Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 12),
-                                child: Text(
-                                  'OR',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF94A3B8),
-                                  ),
-                                ),
-                              ),
-                              Expanded(child: Divider(color: Color(0xFFE2E8F0))),
-                            ],
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          SizedBox(
-                            height: 46,
-                            child: OutlinedButton.icon(
-                              onPressed: _isLoading ? null : _demoBypass,
-                              icon: const Icon(
-                                Icons.verified_user_outlined,
-                                size: 18,
-                                color: AppColors.primary,
-                              ),
-                              label: const Text(
-                                'Quick Demo Access (BUEST Student)',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                side: const BorderSide(
-                                  color: Color(0xFFCBD5E1),
-                                ),
-                                backgroundColor: const Color(0xFFF8FAFC),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
                             ),
                           ),
                         ],
