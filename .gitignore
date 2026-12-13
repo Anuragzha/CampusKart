@@ -19,6 +19,7 @@ firestore-debug.log
 
 # Private Documentation (kept local, excluded from GitHub)
 docs/
+~$*
 
 # Python & Backend
 backend/venv/
