@@ -95,7 +95,7 @@ class _AdminMeetupSpotsScreenState
                       FilledButton.icon(
                         onPressed: () => _openAddSpotDialog(context),
                         style: FilledButton.styleFrom(
-                          backgroundColor: AdminPalette.ink,
+                          backgroundColor: AdminPalette.accent,
                           foregroundColor: Colors.white,
                         ),
                         icon: const Icon(

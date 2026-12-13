@@ -37,11 +37,11 @@ class AdminReportsScreen extends ConsumerWidget {
                         onSelected: (_) =>
                             ref.read(reportFilterProvider.notifier).state =
                                 filter,
-                        selectedColor: AdminPalette.ink,
+                        selectedColor: AdminPalette.accent,
                         backgroundColor: AdminPalette.surface,
                         side: BorderSide(
                           color: selected
-                              ? AdminPalette.ink
+                              ? AdminPalette.accent
                               : AdminPalette.border,
                         ),
                         labelStyle: TextStyle(

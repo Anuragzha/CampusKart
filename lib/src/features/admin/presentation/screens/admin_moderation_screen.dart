@@ -98,11 +98,11 @@ class _AdminModerationScreenState extends ConsumerState<AdminModerationScreen> {
                       onSelected: (_) =>
                           ref.read(moderationFilterProvider.notifier).state =
                               filter,
-                      selectedColor: AdminPalette.ink,
+                      selectedColor: AdminPalette.accent,
                       backgroundColor: AdminPalette.surface,
                       side: BorderSide(
                         color: selected
-                            ? AdminPalette.ink
+                            ? AdminPalette.accent
                             : AdminPalette.border,
                       ),
                       labelStyle: TextStyle(

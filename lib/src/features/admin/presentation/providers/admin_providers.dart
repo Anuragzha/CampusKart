@@ -353,6 +353,7 @@ final pendingModerationCountProvider = Provider<int>((ref) {
 
 enum StudentFilter {
   all,
+  sellers,
   verified,
   pending,
   suspended;
@@ -361,6 +362,8 @@ enum StudentFilter {
     switch (this) {
       case StudentFilter.all:
         return 'All Students';
+      case StudentFilter.sellers:
+        return 'Sellers';
       case StudentFilter.verified:
         return 'Verified';
       case StudentFilter.pending:
@@ -412,6 +415,8 @@ final filteredStudentsProvider = Provider<List<StudentAccount>>((ref) {
   return list.where((s) {
     final matchesFilter = switch (filter) {
       StudentFilter.all => true,
+      StudentFilter.sellers =>
+        s.user.listingsCount > 0 || s.completedDeals > 0,
       StudentFilter.verified => s.isVerified && !s.isSuspended,
       StudentFilter.pending => !s.isVerified && !s.isSuspended,
       StudentFilter.suspended => s.isSuspended,

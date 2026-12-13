@@ -100,21 +100,23 @@ class AdminShell extends ConsumerWidget {
       return Scaffold(
         backgroundColor: AdminPalette.canvas,
         appBar: AppBar(
-          backgroundColor: AdminPalette.sidebarBg,
-          foregroundColor: Colors.white,
+          backgroundColor: AdminPalette.surface,
+          foregroundColor: AdminPalette.ink,
           elevation: 0,
+          scrolledUnderElevation: 0,
+          shape: const Border(bottom: BorderSide(color: AdminPalette.border)),
           titleSpacing: 16,
           title: Row(
             children: [
               Container(
-                width: 28,
-                height: 28,
+                width: 30,
+                height: 30,
                 decoration: BoxDecoration(
                   color: AdminPalette.accent,
-                  borderRadius: BorderRadius.circular(7),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(
-                  Icons.admin_panel_settings_rounded,
+                  Icons.shield_outlined,
                   size: 17,
                   color: Colors.white,
                 ),
@@ -129,14 +131,14 @@ class AdminShell extends ConsumerWidget {
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                        color: AdminPalette.ink,
                       ),
                     ),
                     const Text(
                       'CampusKart Admin • BUEST',
                       style: TextStyle(
                         fontSize: 11,
-                        color: AdminPalette.sidebarMuted,
+                        color: AdminPalette.textMuted,
                       ),
                     ),
                   ],
@@ -150,7 +152,7 @@ class AdminShell extends ConsumerWidget {
               onPressed: () async {
                 await ref.read(adminAuthProvider.notifier).refreshLive();
               },
-              icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+              icon: const Icon(Icons.refresh_rounded, color: AdminPalette.ink),
             ),
             IconButton(
               tooltip: 'Sign out',
@@ -158,7 +160,7 @@ class AdminShell extends ConsumerWidget {
                 await ref.read(adminAuthProvider.notifier).signOut();
                 if (context.mounted) context.go('/admin/login');
               },
-              icon: const Icon(Icons.logout_rounded, color: Colors.white),
+              icon: const Icon(Icons.logout_rounded, color: AdminPalette.ink),
             ),
           ],
         ),
@@ -184,8 +186,12 @@ class AdminShell extends ConsumerWidget {
       );
     }
 
-    // Desktop & Tablet layout with persistent dark slate rail
+    // Desktop & Tablet layout with crisp enterprise white sidebar
     final sidebarWidth = isWide ? 248.0 : 84.0;
+    final modName = (session?.name ?? '').trim().isNotEmpty
+        ? session!.name.trim()
+        : 'BUEST Moderator';
+    final modInitial = modName[0].toUpperCase();
 
     return Scaffold(
       backgroundColor: AdminPalette.canvas,
@@ -193,7 +199,12 @@ class AdminShell extends ConsumerWidget {
         children: [
           Container(
             width: sidebarWidth,
-            color: AdminPalette.sidebarBg,
+            decoration: const BoxDecoration(
+              color: AdminPalette.sidebarBg,
+              border: Border(
+                right: BorderSide(color: AdminPalette.border),
+              ),
+            ),
             child: Column(
               children: [
                 // Brand Header
@@ -202,7 +213,7 @@ class AdminShell extends ConsumerWidget {
                   padding: EdgeInsets.symmetric(horizontal: isWide ? 18 : 12),
                   decoration: const BoxDecoration(
                     border: Border(
-                      bottom: BorderSide(color: AdminPalette.sidebarSurface),
+                      bottom: BorderSide(color: AdminPalette.border),
                     ),
                   ),
                   child: Row(
@@ -233,14 +244,14 @@ class AdminShell extends ConsumerWidget {
                               Text(
                                 'CampusKart',
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: AdminPalette.ink,
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: -0.2,
                                 ),
                               ),
                               Text(
-                                'BUEST Trust Console',
+                                'BUEST Operations',
                                 style: TextStyle(
                                   color: AdminPalette.sidebarMuted,
                                   fontSize: 11,
@@ -295,7 +306,7 @@ class AdminShell extends ConsumerWidget {
                                   isSelected ? item.activeIcon : item.icon,
                                   size: 19,
                                   color: isSelected
-                                      ? Colors.white
+                                      ? AdminPalette.accentDark
                                       : AdminPalette.sidebarMuted,
                                 ),
                                 if (isWide) ...[
@@ -307,11 +318,11 @@ class AdminShell extends ConsumerWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         color: isSelected
-                                            ? Colors.white
+                                            ? AdminPalette.accentDark
                                             : AdminPalette.sidebarText,
                                         fontSize: 13.5,
                                         fontWeight: isSelected
-                                            ? FontWeight.w600
+                                            ? FontWeight.w700
                                             : FontWeight.w500,
                                       ),
                                     ),
@@ -352,68 +363,79 @@ class AdminShell extends ConsumerWidget {
                   padding: const EdgeInsets.all(12),
                   decoration: const BoxDecoration(
                     border: Border(
-                      top: BorderSide(color: AdminPalette.sidebarSurface),
+                      top: BorderSide(color: AdminPalette.border),
                     ),
                   ),
                   child: isWide
-                      ? Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 17,
-                              backgroundColor: AdminPalette.sidebarSurface,
-                              child: Text(
-                                (session?.name ?? 'M')
-                                    .substring(0, 1)
-                                    .toUpperCase(),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AdminPalette.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AdminPalette.border),
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 16,
+                                backgroundColor: AdminPalette.accent,
+                                child: Text(
+                                  modInitial,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12.5,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    session?.name ?? 'BUEST Moderator',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      modName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: AdminPalette.ink,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    session?.role ?? 'Trust & Safety',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: AdminPalette.sidebarMuted,
-                                      fontSize: 11,
+                                    Text(
+                                      session?.role ?? 'Trust & Safety',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: AdminPalette.sidebarMuted,
+                                        fontSize: 11,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: 'Sign out',
-                              onPressed: () async {
-                                await ref
-                                    .read(adminAuthProvider.notifier)
-                                    .signOut();
-                                if (context.mounted) context.go('/admin/login');
-                              },
-                              icon: const Icon(
-                                Icons.logout_rounded,
-                                size: 18,
-                                color: AdminPalette.sidebarMuted,
+                              IconButton(
+                                tooltip: 'Sign out',
+                                onPressed: () async {
+                                  await ref
+                                      .read(adminAuthProvider.notifier)
+                                      .signOut();
+                                  if (context.mounted) {
+                                    context.go('/admin/login');
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.logout_rounded,
+                                  size: 18,
+                                  color: AdminPalette.textSecondary,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         )
                       : IconButton(
                           tooltip: 'Sign out',
@@ -425,7 +447,7 @@ class AdminShell extends ConsumerWidget {
                           },
                           icon: const Icon(
                             Icons.logout_rounded,
-                            color: AdminPalette.sidebarMuted,
+                            color: AdminPalette.textSecondary,
                           ),
                         ),
                 ),
@@ -477,22 +499,25 @@ class AdminShell extends ConsumerWidget {
                         data: (health) => AdminStatusPill(
                           label: health.isOnline
                               ? 'AI API Online (${health.latencyMs}ms)'
-                              : 'Offline Fallback Mode',
+                              : 'AI API Standby',
                           foreground: health.isOnline
                               ? AdminPalette.emerald
-                              : AdminPalette.amber,
+                              : AdminPalette.textSecondary,
                           background: health.isOnline
                               ? AdminPalette.emeraldBg
-                              : AdminPalette.amberBg,
-                          showDot: true,
+                              : AdminPalette.surfaceSubtle,
+                          showDot: health.isOnline,
+                          icon: health.isOnline
+                              ? null
+                              : Icons.cloud_queue_rounded,
                         ),
                         loading: () => AdminStatusPill.neutral(
-                          'Checking FastAPI...',
+                          'Checking AI API...',
                           icon: Icons.sync_rounded,
                         ),
-                        error: (_, _) => AdminStatusPill.warning(
-                          'Offline Fallback',
-                          icon: Icons.cloud_off_rounded,
+                        error: (_, _) => AdminStatusPill.neutral(
+                          'AI API Standby',
+                          icon: Icons.cloud_queue_rounded,
                         ),
                       ),
                       const SizedBox(width: 12),

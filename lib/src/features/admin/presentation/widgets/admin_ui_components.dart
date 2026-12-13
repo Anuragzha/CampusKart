@@ -1,26 +1,26 @@
 import 'package:flutter/material.dart';
 
-/// Crisp SaaS / Marketplace Admin Console palette & formatting helpers.
+/// Crisp Enterprise Zinc & Deep Teal Admin Console palette & formatting helpers.
 abstract final class AdminPalette {
-  static const Color sidebarBg = Color(0xFF0F172A);
-  static const Color sidebarSurface = Color(0xFF1E293B);
-  static const Color sidebarBorder = Color(0xFF334155);
-  static const Color sidebarText = Color(0xFFCBD5E1);
-  static const Color sidebarMuted = Color(0xFF94A3B8);
+  static const Color sidebarBg = Color(0xFFFFFFFF);
+  static const Color sidebarSurface = Color(0xFFF0FDFA);
+  static const Color sidebarBorder = Color(0xFF99F6E4);
+  static const Color sidebarText = Color(0xFF3F3F46);
+  static const Color sidebarMuted = Color(0xFF71717A);
 
-  static const Color canvas = Color(0xFFF8FAFC);
+  static const Color canvas = Color(0xFFF6F7F9);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceSubtle = Color(0xFFF1F5F9);
-  static const Color border = Color(0xFFE2E8F0);
-  static const Color borderStrong = Color(0xFFCBD5E1);
+  static const Color surfaceSubtle = Color(0xFFF4F4F5);
+  static const Color border = Color(0xFFE4E4E7);
+  static const Color borderStrong = Color(0xFFD4D4D8);
 
-  static const Color ink = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF475569);
-  static const Color textMuted = Color(0xFF64748B);
+  static const Color ink = Color(0xFF18181B);
+  static const Color textSecondary = Color(0xFF52525B);
+  static const Color textMuted = Color(0xFF71717A);
 
-  static const Color accent = Color(0xFF2563EB);
-  static const Color accentDark = Color(0xFF1D4ED8);
-  static const Color accentSurface = Color(0xFFEFF6FF);
+  static const Color accent = Color(0xFF0F766E);
+  static const Color accentDark = Color(0xFF115E59);
+  static const Color accentSurface = Color(0xFFF0FDFA);
 
   static const Color emerald = Color(0xFF059669);
   static const Color emeraldBg = Color(0xFFECFDF5);

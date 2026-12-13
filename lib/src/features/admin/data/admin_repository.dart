@@ -636,7 +636,7 @@ class AdminRepository {
     try {
       final healthResp = await _httpClient
           .get(Uri.parse('${AiService.baseUrl}/health'))
-          .timeout(const Duration(seconds: 4));
+          .timeout(const Duration(seconds: 8));
 
       if (healthResp.statusCode == 200) {
         isOnline = true;
@@ -999,19 +999,6 @@ class AdminRepository {
     if (idx == -1) return;
     final current = _students[idx];
     final nextVerified = !current.isVerified;
-    _students[idx] = current.copyWith(isVerified: nextVerified);
-    _recentActivity.insert(
-      0,
-      AdminActivityItem(
-        id: 'act-${DateTime.now().millisecondsSinceEpoch}',
-        title: nextVerified
-            ? 'Verified student ${current.user.displayName}'
-            : 'Revoked verification for ${current.user.displayName}',
-        subtitle: '${current.rollNumber} • ${current.department}',
-        category: ActivityCategory.user,
-        timestamp: DateTime.now(),
-      ),
-    );
 
     if (!_isDemoMode && isFirebaseReady) {
       await FirebaseFirestore.instance.collection('users').doc(uid).update({
@@ -1034,6 +1021,20 @@ class AdminRepository {
         });
       } catch (_) {}
     }
+
+    _students[idx] = current.copyWith(isVerified: nextVerified);
+    _recentActivity.insert(
+      0,
+      AdminActivityItem(
+        id: 'act-${DateTime.now().millisecondsSinceEpoch}',
+        title: nextVerified
+            ? 'Verified student ${current.user.displayName}'
+            : 'Revoked verification for ${current.user.displayName}',
+        subtitle: '${current.rollNumber} • ${current.department}',
+        category: ActivityCategory.user,
+        timestamp: DateTime.now(),
+      ),
+    );
   }
 
   Future<void> toggleStudentSuspension(String uid) async {
@@ -1041,6 +1042,29 @@ class AdminRepository {
     if (idx == -1) return;
     final current = _students[idx];
     final nextSuspended = !current.isSuspended;
+
+    if (!_isDemoMode && isFirebaseReady) {
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        'isSuspended': nextSuspended,
+      });
+      try {
+        await FirebaseFirestore.instance.collection('notifications').add({
+          'recipientUid': uid,
+          'senderUid': FirebaseAuth.instance.currentUser?.uid ?? 'moderator',
+          'title': nextSuspended
+              ? 'Account Suspended by Moderator'
+              : 'Account Reinstated',
+          'body': nextSuspended
+              ? 'Your CampusKart account was suspended. Contact campuskart@gmail.com for review.'
+              : 'Your CampusKart account has been reinstated for campus trading.',
+          'type': 'account',
+          'route': '/profile',
+          'isRead': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+    }
+
     _students[idx] = current.copyWith(isSuspended: nextSuspended);
     _recentActivity.insert(
       0,
@@ -1054,12 +1078,6 @@ class AdminRepository {
         timestamp: DateTime.now(),
       ),
     );
-
-    if (!_isDemoMode && isFirebaseReady) {
-      await FirebaseFirestore.instance.collection('users').doc(uid).update({
-        'isSuspended': nextSuspended,
-      });
-    }
   }
 
   // ── Reports Actions ───────────────────────────────────────────────────────
@@ -1456,8 +1474,54 @@ class AdminRepository {
       );
     }
 
-    final usersSnap = await db.collection('users').limit(100).get();
+    final usersSnap = await db.collection('users').limit(200).get();
     final reportsSnap = await db.collection('reports').limit(100).get();
+
+    final reviewSumByUser = <String, int>{};
+    final reviewCountByUser = <String, int>{};
+    try {
+      final reviewsSnap = await db.collection('reviews').limit(200).get();
+      for (final rDoc in reviewsSnap.docs) {
+        final rData = rDoc.data();
+        final targetUid = (rData['targetUid'] as String? ?? '').trim();
+        final stars = (rData['rating'] as num?)?.round() ?? 0;
+        if (targetUid.isNotEmpty && stars >= 1 && stars <= 5) {
+          reviewSumByUser[targetUid] = (reviewSumByUser[targetUid] ?? 0) + stars;
+          reviewCountByUser[targetUid] = (reviewCountByUser[targetUid] ?? 0) + 1;
+        }
+      }
+    } catch (e) {
+      debugPrint('Reviews summary load skipped: $e');
+    }
+
+    final completedOrderIdsByListing = <String>{};
+    try {
+      final ordersSnap = await db.collection('orders').limit(200).get();
+      for (final oDoc in ordersSnap.docs) {
+        final oData = oDoc.data();
+        final statusStr = (oData['status'] as String? ?? '').toLowerCase();
+        if (statusStr != 'completed' && statusStr != 'received') continue;
+        final listingId = (oData['listingId'] as String? ?? '').trim();
+        final sellerId = (oData['sellerId'] as String? ?? '').trim();
+        final price = (oData['listingPrice'] as num?)?.toDouble() ?? 0.0;
+        if (listingId.isNotEmpty) {
+          completedOrderIdsByListing.add(listingId);
+        }
+        if (sellerId.isNotEmpty &&
+            !liveQueue.any(
+              (m) =>
+                  m.listing.id == listingId &&
+                  m.listing.status == ListingStatus.sold,
+            )) {
+          dealsCountBySeller[sellerId] =
+              (dealsCountBySeller[sellerId] ?? 0) + 1;
+          volumeBySeller[sellerId] =
+              (volumeBySeller[sellerId] ?? 0.0) + price;
+        }
+      }
+    } catch (e) {
+      debugPrint('Orders summary load skipped: $e');
+    }
     final liveReports = <CampusReport>[];
     final openReportsByUser = <String, int>{};
 
@@ -1502,25 +1566,55 @@ class AdminRepository {
 
     final liveStudents = <StudentAccount>[];
     for (final doc in usersSnap.docs) {
-      final u = UserModel.fromDocumentSnapshot(doc);
-      if (u.role.toLowerCase() == 'admin') continue;
-      final activeListings = activeCountBySeller[u.uid] ?? u.listingsCount;
-      final completedDeals = dealsCountBySeller[u.uid] ?? u.dealsCompleted;
+      final raw = UserModel.fromDocumentSnapshot(doc);
+      if (raw.role.toLowerCase() == 'admin') continue;
+      final emailPrefix = raw.email.split('@').first.trim();
+      final cleanName = raw.displayName.trim().isNotEmpty
+          ? raw.displayName.trim()
+          : (emailPrefix.isNotEmpty ? emailPrefix : 'BUEST Student');
+      final cleanRoll = raw.rollNumber.trim().isNotEmpty
+          ? raw.rollNumber.trim()
+          : (emailPrefix.isNotEmpty ? emailPrefix.toUpperCase() : 'BUEST-ID');
+      final cleanDept = raw.department.trim().isNotEmpty
+          ? raw.department.trim()
+          : 'BUEST Student';
+      final cleanHostel = raw.campusLocation.trim().isNotEmpty
+          ? raw.campusLocation.trim()
+          : 'BUEST Campus';
+
+      final rCount = reviewCountByUser[raw.uid] ?? 0;
+      final rAvg = rCount > 0 ? (reviewSumByUser[raw.uid]! / rCount) : raw.rating;
+      final activeListings = activeCountBySeller[raw.uid] ?? raw.listingsCount;
+      final completedDeals = dealsCountBySeller[raw.uid] ?? raw.dealsCompleted;
+
+      final sanitizedUser = raw.copyWith(
+        displayName: cleanName,
+        rollNumber: cleanRoll,
+        department: cleanDept,
+        campusLocation: cleanHostel,
+        listingsCount: activeListings,
+        dealsCompleted: completedDeals,
+        rating: rAvg,
+      );
+
       liveStudents.add(
         StudentAccount(
-          user: u.copyWith(listingsCount: activeListings),
-          rollNumber: u.rollNumber,
-          department: u.department,
-          hostel: u.campusLocation,
-          semester: u.semester,
-          isVerified: u.isVerified,
-          isSuspended: u.isSuspended,
+          user: sanitizedUser,
+          rollNumber: cleanRoll,
+          department: cleanDept,
+          hostel: cleanHostel,
+          semester: raw.semester.trim().isNotEmpty
+              ? raw.semester.trim()
+              : 'Campus Member',
+          isVerified: raw.isVerified,
+          isSuspended: raw.isSuspended,
           completedDeals: completedDeals,
-          totalVolumeInr: volumeBySeller[u.uid] ?? 0.0,
-          openReportsCount: openReportsByUser[u.uid] ?? 0,
+          totalVolumeInr: volumeBySeller[raw.uid] ?? 0.0,
+          openReportsCount: openReportsByUser[raw.uid] ?? 0,
         ),
       );
     }
+    liveStudents.sort((a, b) => b.user.joinedAt.compareTo(a.user.joinedAt));
 
     await _loadMeetupSpotsFromFirestore();
 
