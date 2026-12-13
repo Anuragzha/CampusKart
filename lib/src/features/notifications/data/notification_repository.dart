@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:campus_kart/src/features/notifications/data/notification_model.dart';
 
 /// Contract for watching, creating, and managing notifications.
@@ -123,8 +124,13 @@ class FirestoreNotificationRepository implements NotificationRepository {
 
   @override
   Future<void> sendNotification(AppNotificationModel notification) async {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final payload = notification.toMap();
+    if (currentUid != null && currentUid.isNotEmpty) {
+      payload['senderUid'] = currentUid;
+    }
     await _ref.add({
-      ...notification.toMap(),
+      ...payload,
       'createdAt': FieldValue.serverTimestamp(),
     });
   }

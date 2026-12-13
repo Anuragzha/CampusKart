@@ -559,11 +559,16 @@ class FirestoreChatRepository implements ChatRepository {
     await batch.commit();
 
     if (recipientUid != null && recipientUid.isNotEmpty) {
+      final safeTitle = 'Message from $senderDisplayName';
+      final rawBody = '$listingTitle: ${message.text}';
       try {
         await _firestore.collection('notifications').add({
           'recipientUid': recipientUid,
-          'title': 'Message from $senderDisplayName',
-          'body': '$listingTitle: ${message.text}',
+          'senderUid': message.senderId,
+          'title': safeTitle.length > 120
+              ? safeTitle.substring(0, 120)
+              : safeTitle,
+          'body': rawBody.length > 280 ? rawBody.substring(0, 280) : rawBody,
           'type': 'message',
           'route': '/chat/$chatId',
           'isRead': false,
@@ -637,12 +642,17 @@ class FirestoreChatRepository implements ChatRepository {
     );
 
     if (listing.sellerId.isNotEmpty && listing.sellerId != buyerId) {
+      final safeTitle = 'New inquiry from $buyerName';
+      final rawBody =
+          'Interested in "${listing.title}" near ${listing.location}.';
       try {
         await _firestore.collection('notifications').add({
           'recipientUid': listing.sellerId,
-          'title': 'New inquiry from $buyerName',
-          'body':
-              'Interested in "${listing.title}" near ${listing.location}.',
+          'senderUid': buyerId,
+          'title': safeTitle.length > 120
+              ? safeTitle.substring(0, 120)
+              : safeTitle,
+          'body': rawBody.length > 280 ? rawBody.substring(0, 280) : rawBody,
           'type': 'message',
           'route': '/chat/${chatRef.id}',
           'isRead': false,

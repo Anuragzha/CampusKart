@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -1019,6 +1020,7 @@ class AdminRepository {
       try {
         await FirebaseFirestore.instance.collection('notifications').add({
           'recipientUid': uid,
+          'senderUid': FirebaseAuth.instance.currentUser?.uid ?? 'moderator',
           'title': nextVerified
               ? 'BUEST Student ID Verified'
               : 'Student Verification Updated',
@@ -1258,6 +1260,7 @@ class AdminRepository {
         try {
           await db.collection('notifications').add({
             'recipientUid': sellerId,
+            'senderUid': FirebaseAuth.instance.currentUser?.uid ?? 'moderator',
             'title': 'Listing ${targetStatus.label}: $listingTitle',
             'body': note,
             'type': 'moderation',

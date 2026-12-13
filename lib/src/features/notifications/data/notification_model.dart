@@ -25,12 +25,14 @@ class AppNotificationModel {
     required this.body,
     required this.type,
     required this.createdAt,
+    this.senderUid,
     this.route,
     this.isRead = false,
   });
 
   final String id;
   final String recipientUid;
+  final String? senderUid;
   final String title;
   final String body;
   final CampusNotificationType type;
@@ -66,6 +68,7 @@ class AppNotificationModel {
     return AppNotificationModel(
       id: docId,
       recipientUid: map['recipientUid'] as String? ?? '',
+      senderUid: map['senderUid'] as String?,
       title: map['title'] as String? ?? 'CampusKart Alert',
       body: map['body'] as String? ?? '',
       type: CampusNotificationType.fromString(map['type'] as String?),
@@ -78,6 +81,7 @@ class AppNotificationModel {
   Map<String, dynamic> toMap() {
     return <String, dynamic>{
       'recipientUid': recipientUid,
+      if (senderUid != null && senderUid!.isNotEmpty) 'senderUid': senderUid,
       'title': title,
       'body': body,
       'type': type.name,

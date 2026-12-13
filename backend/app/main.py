@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 import json
 import os
 import re
+import secrets
 from typing import Any, Optional
 import uuid
 
@@ -164,12 +165,29 @@ _MODERATION_AUDIT_LOG: list[dict[str, Any]] = []
 
 app = FastAPI(title="CampusKart AI Backend", version="1.1.0")
 
+_DEFAULT_CORS_ORIGINS = ",".join(
+    [
+        "https://campuskart-buest.web.app",
+        "https://campuskart-buest-admin.web.app",
+        "http://localhost:8000",
+        "http://localhost:3000",
+    ]
+)
+_cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", _DEFAULT_CORS_ORIGINS).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "*").split(","),
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_cors_origins,
+    allow_origin_regex=None
+    if "*" in _cors_origins
+    else r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_credentials="*" not in _cors_origins,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Admin-Key"],
 )
 
 
@@ -277,12 +295,12 @@ async def complete_json(system_prompt: str, user_prompt: str, max_tokens: int = 
         ) from exc
 
 
-def _verify_firebase_jwt(token: str) -> Optional[dict[str, Any]]:
-    """Hook for future Firebase Admin SDK JWT verification (`firebase_admin.auth.verify_id_token`)."""
-    cleaned = token.strip()
-    if not cleaned:
-        return None
-    return {"uid": "admin-bearer-hook", "token_present": True}
+def _verify_configured_secret(candidate: str, expected: str) -> bool:
+    """Constant-time comparison against configured admin credential."""
+    cleaned = candidate.strip()
+    if not cleaned or not expected:
+        return False
+    return secrets.compare_digest(cleaned, expected)
 
 
 async def verify_admin_access(
@@ -290,9 +308,11 @@ async def verify_admin_access(
     authorization: Optional[str] = Header(default=None, alias="Authorization"),
 ) -> str:
     """
-    Optional X-Admin-Key / Bearer token authentication hook.
-    - When ADMIN_API_KEY is configured in environment, valid X-Admin-Key or Bearer token is required.
-    - When ADMIN_API_KEY is unset (demo/local mode), endpoints allow open access unless a malformed header is sent.
+    X-Admin-Key / Bearer token authentication guard.
+    - When ADMIN_API_KEY is configured in environment, valid X-Admin-Key or Bearer
+      token matching ADMIN_API_KEY via constant-time compare is required.
+    - When ADMIN_API_KEY is unset (open demo mode), unauthenticated requests fall
+      back to open_demo while forged/empty auth headers are still rejected.
     """
     configured_key = os.getenv("ADMIN_API_KEY", "").strip()
 
@@ -303,24 +323,38 @@ async def verify_admin_access(
                 detail="Authorization header must use Bearer scheme.",
             )
         token = authorization[len("Bearer ") :].strip()
-        if not token or _verify_firebase_jwt(token) is None:
+        if not token:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or empty Bearer token.",
             )
-        if not configured_key or token == configured_key or len(token) >= 12:
+        if configured_key:
+            if not _verify_configured_secret(token, configured_key):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid Bearer credential.",
+                )
             return "bearer_token"
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Bearer authentication requires ADMIN_API_KEY verification on server.",
+        )
 
     if x_admin_key is not None:
-        if configured_key and x_admin_key.strip() != configured_key:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid X-Admin-Key credential.",
-            )
         if not x_admin_key.strip():
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Empty X-Admin-Key credential.",
+            )
+        if configured_key and not _verify_configured_secret(x_admin_key, configured_key):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid X-Admin-Key credential.",
+            )
+        if not configured_key:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="ADMIN_API_KEY is not configured on server.",
             )
         return "api_key"
 

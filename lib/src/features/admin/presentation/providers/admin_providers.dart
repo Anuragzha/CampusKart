@@ -157,6 +157,10 @@ class AdminAuthNotifier extends StateNotifier<AdminSession?> {
       }
     }
 
+    if (kReleaseMode) {
+      return 'Firebase Auth is not initialized. Please reload or use Quick Demo Admin Entry.';
+    }
+
     // Offline unit-test fallback when Firebase is not initialized.
     final localPart = trimmedEmail.split('@').first;
     final formattedName = localPart

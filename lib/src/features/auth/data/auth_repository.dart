@@ -247,6 +247,9 @@ class FirebaseAuthRepository implements AuthRepository {
       if (user != null) {
         await user.updateDisplayName(displayName.trim());
         await user.reload();
+        try {
+          await user.sendEmailVerification();
+        } catch (_) {}
       }
       return _mapUser(_auth.currentUser ?? user);
     } on fb.FirebaseAuthException catch (e) {

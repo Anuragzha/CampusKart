@@ -343,9 +343,20 @@ def test_admin_analytics_and_moderation_review_flow() -> None:
         assert valid_key.status_code == 200
         assert valid_key.json()["auth_mode"] == "api_key"
 
+        forged_bearer = client.post(
+            "/api/v1/admin/moderation-review",
+            headers={"Authorization": "Bearer forged-random-token-1234"},
+            json={
+                "listing_id": "lst-102",
+                "action": "approve",
+                "reason": "Verified textbook listing",
+            },
+        )
+        assert forged_bearer.status_code == 401
+
         valid_bearer = client.post(
             "/api/v1/admin/moderation-review",
-            headers={"Authorization": "Bearer firebase-jwt-placeholder-token"},
+            headers={"Authorization": "Bearer buest-secret-key"},
             json={
                 "listing_id": "lst-102",
                 "action": "approve",
